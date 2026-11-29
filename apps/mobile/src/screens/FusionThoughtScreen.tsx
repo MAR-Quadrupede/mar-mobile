@@ -1,6 +1,6 @@
 import React from "react";
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet } from "react-native";
-import { X, Brain, Activity } from "lucide-react-native";
+import { X } from "lucide-react-native";
 import { SECTOR_ORDER, riskColor, type CoreSnapshot } from "@/types/mar";
 
 type Props = {
@@ -16,17 +16,13 @@ export function FusionThoughtDrawer({ snapshot, onClose }: Props) {
       <TouchableOpacity style={styles.dismissArea} activeOpacity={1} onPress={onClose} />
       <View style={styles.drawer}>
         <View style={styles.header}>
-          <View style={styles.titleRow}>
-            <Brain size={15} color="#38bdf8" />
-            <Text style={styles.headerTitle}>SENSOR FUSION & AI</Text>
-          </View>
+          <Text style={styles.headerTitle}>Telemetria & Sensori</Text>
           <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
-            <X size={16} color="#e2e8f0" />
+            <X size={16} color="#A1A1AA" />
           </TouchableOpacity>
         </View>
 
         <ScrollView contentContainerStyle={styles.scroll}>
-          {/* Telemetry Grid */}
           <View style={styles.grid}>
             <View style={styles.metric}>
               <Text style={styles.metricLabel}>LiDAR Fronte</Text>
@@ -48,41 +44,39 @@ export function FusionThoughtDrawer({ snapshot, onClose }: Props) {
             </View>
           </View>
 
-          {/* 8-Sector Sensor Fusion */}
           <View style={styles.section}>
-            <View style={styles.sectionHeader}>
-              <Activity size={12} color="#94a3b8" />
-              <Text style={styles.sectionTitle}>FUSION 8 SETTORI</Text>
-            </View>
-            <View style={styles.sectorGrid}>
-              {SECTOR_ORDER.map((name) => {
+            <Text style={styles.sectionTitle}>Settori</Text>
+            <View style={styles.listCard}>
+              {SECTOR_ORDER.map((name, idx) => {
                 const sec = fusion?.sectors?.[name];
                 const col = riskColor(sec?.level);
                 return (
-                  <View key={name} style={[styles.sectorRow, { borderLeftColor: col }]}>
-                    <Text style={styles.sectorName}>{name}</Text>
+                  <View
+                    key={name}
+                    style={[styles.sectorRow, idx > 0 && styles.rowBorder]}
+                  >
+                    <View style={styles.sectorLeft}>
+                      <View style={[styles.riskDot, { backgroundColor: col }]} />
+                      <Text style={styles.sectorName}>{name}</Text>
+                    </View>
                     <Text style={styles.sectorDist}>
                       {sec?.fused_dist_cm != null ? `${sec.fused_dist_cm.toFixed(0)} cm` : "—"}
                     </Text>
-                    <Text style={[styles.sectorRisk, { color: col }]}>{sec?.level || "LOW"}</Text>
                   </View>
                 );
               })}
             </View>
           </View>
 
-          {/* Line of Thought */}
           <View style={styles.section}>
-            <Text style={styles.sectionTitle}>LINE OF THOUGHT ({thought.currentStage})</Text>
-            <Text style={styles.targetText}>
-              Target: {thought.activeTarget.label} ({Math.round(thought.activeTarget.confidence * 100)}%)
-            </Text>
-            <View style={{ gap: 6, marginTop: 6 }}>
-              {thought.recentThoughts.map((ev) => (
-                <View key={ev.id} style={styles.thoughtItem}>
-                  <Text style={styles.thoughtMeta}>
-                    [{ev.timestamp}] {ev.chosenAction}
-                  </Text>
+            <Text style={styles.sectionTitle}>Log Decisioni ({thought.currentStage})</Text>
+            <View style={styles.listCard}>
+              {thought.recentThoughts.slice(0, 8).map((ev, idx) => (
+                <View key={ev.id} style={[styles.thoughtItem, idx > 0 && styles.rowBorder]}>
+                  <View style={styles.thoughtTop}>
+                    <Text style={styles.thoughtAction}>{ev.chosenAction}</Text>
+                    <Text style={styles.thoughtTime}>{ev.timestamp}</Text>
+                  </View>
                   <Text style={styles.thoughtReason}>{ev.reasoning}</Text>
                 </View>
               ))}
@@ -105,66 +99,71 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     flexDirection: "row",
-    backgroundColor: "rgba(2, 6, 14, 0.55)",
+    backgroundColor: "rgba(0, 0, 0, 0.5)",
     zIndex: 50,
   },
   dismissArea: { flex: 1 },
   drawer: {
-    width: 340,
+    width: 320,
     maxWidth: "85%",
-    backgroundColor: "rgba(15, 23, 42, 0.96)",
+    backgroundColor: "#14161A",
     borderLeftWidth: 1,
-    borderLeftColor: "rgba(255, 255, 255, 0.14)",
+    borderLeftColor: "rgba(255, 255, 255, 0.08)",
     paddingTop: 12,
   },
   header: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    paddingHorizontal: 14,
+    paddingHorizontal: 16,
     paddingBottom: 10,
     borderBottomWidth: 1,
-    borderBottomColor: "rgba(255, 255, 255, 0.08)",
+    borderBottomColor: "rgba(255, 255, 255, 0.06)",
   },
-  titleRow: { flexDirection: "row", alignItems: "center", gap: 6 },
-  headerTitle: { color: "#f8fafc", fontSize: 12, fontWeight: "800", letterSpacing: 1 },
-  closeBtn: {
-    padding: 5,
-    borderRadius: 6,
-    backgroundColor: "rgba(255, 255, 255, 0.08)",
-  },
-  scroll: { padding: 14, gap: 14 },
+  headerTitle: { color: "#F4F4F5", fontSize: 13, fontWeight: "700" },
+  closeBtn: { padding: 4 },
+  scroll: { padding: 14, gap: 16 },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   metric: {
     width: "48%",
-    backgroundColor: "rgba(6, 9, 17, 0.8)",
-    padding: 9,
+    backgroundColor: "#0B0C0E",
+    padding: 10,
     borderRadius: 8,
-    borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.08)",
   },
-  metricLabel: { color: "#64748b", fontSize: 10, fontWeight: "700" },
-  metricVal: { color: "#f8fafc", fontSize: 14, fontWeight: "800", marginTop: 2 },
+  metricLabel: { color: "#71717A", fontSize: 10, fontWeight: "600" },
+  metricVal: {
+    color: "#F4F4F5",
+    fontSize: 14,
+    fontWeight: "700",
+    marginTop: 2,
+    fontVariant: ["tabular-nums"],
+  },
   section: { gap: 6 },
-  sectionHeader: { flexDirection: "row", alignItems: "center", gap: 5 },
-  sectionTitle: { color: "#94a3b8", fontSize: 10, fontWeight: "800", letterSpacing: 0.8 },
-  sectorGrid: { gap: 5 },
+  sectionTitle: { color: "#71717A", fontSize: 11, fontWeight: "600" },
+  listCard: {
+    backgroundColor: "#0B0C0E",
+    borderRadius: 8,
+    overflow: "hidden",
+  },
+  rowBorder: {
+    borderTopWidth: 1,
+    borderTopColor: "rgba(255, 255, 255, 0.06)",
+  },
   sectorRow: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    backgroundColor: "rgba(6, 9, 17, 0.8)",
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 6,
-    borderLeftWidth: 3,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
   },
-  sectorName: { color: "#e2e8f0", fontSize: 11, fontWeight: "600", width: 85 },
-  sectorDist: { color: "#94a3b8", fontSize: 11 },
-  sectorRisk: { fontSize: 10, fontWeight: "800" },
-  targetText: { color: "#38bdf8", fontSize: 12, fontWeight: "700" },
-  thoughtItem: { backgroundColor: "rgba(6, 9, 17, 0.8)", padding: 8, borderRadius: 6 },
-  thoughtMeta: { color: "#34d399", fontSize: 10, fontWeight: "800" },
-  thoughtReason: { color: "#cbd5e1", fontSize: 11, marginTop: 2 },
-  emptyText: { color: "#64748b", fontSize: 11 },
+  sectorLeft: { flexDirection: "row", alignItems: "center", gap: 8 },
+  riskDot: { width: 6, height: 6, borderRadius: 3 },
+  sectorName: { color: "#E4E4E7", fontSize: 12, fontWeight: "500" },
+  sectorDist: { color: "#A1A1AA", fontSize: 12, fontVariant: ["tabular-nums"] },
+  thoughtItem: { paddingHorizontal: 12, paddingVertical: 8, gap: 2 },
+  thoughtTop: { flexDirection: "row", justifyContent: "space-between" },
+  thoughtAction: { color: "#E4E4E7", fontSize: 11, fontWeight: "700" },
+  thoughtTime: { color: "#52525B", fontSize: 10, fontVariant: ["tabular-nums"] },
+  thoughtReason: { color: "#A1A1AA", fontSize: 11 },
+  emptyText: { color: "#52525B", fontSize: 11, padding: 12 },
 });

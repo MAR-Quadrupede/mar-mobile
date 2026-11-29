@@ -2,26 +2,21 @@ import React, { useEffect, useState } from "react";
 import { View, Text, TouchableOpacity, Image, StyleSheet } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
-import Svg, { Line, Circle, Rect } from "react-native-svg";
 import {
-  ArrowUp,
-  ArrowDown,
-  ArrowUpLeft,
-  ArrowUpRight,
-  RotateCcw,
-  RotateCw,
-  Square,
-  BatteryCharging,
-  Brain,
-  Settings,
+  ArrowLeft,
+  ArrowRight,
+  VideoOff,
+  Sliders,
+  Activity,
   Lock,
   Unlock,
-  AlertOctagon,
+  OctagonAlert,
   Camera,
 } from "lucide-react-native";
 import { marBridge } from "@/services/marBridge";
 import { LidarRadar } from "@/components/LidarRadar";
-import { riskColor, type ControlLockState, type CoreSnapshot, type ServerProfile } from "@/types/mar";
+import { Joystick } from "@/components/Joystick";
+import { type ControlLockState, type CoreSnapshot, type ServerProfile } from "@/types/mar";
 
 type Props = {
   snapshot: CoreSnapshot;
@@ -66,10 +61,9 @@ export function CockpitScreen({
     };
   }, [camSide, profile.visionBaseUrl, isMockMode]);
 
-  const triggerMotion = async (cmd: string) => {
+  const triggerMotion = async (cmd: string, customSpeed?: number) => {
     if (!canControl) return;
-    await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    await onSendCommand(cmd, speed);
+    await onSendCommand(cmd, customSpeed ?? speed);
   };
 
   const triggerEstop = async () => {
@@ -78,276 +72,199 @@ export function CockpitScreen({
   };
 
   const activeFrame = camSide === "left" ? frames.left : frames.right;
-  const riskCol = riskColor(snapshot.thought.currentDecision.riskLevel);
   const linkCol =
-    snapshot.link === "live" ? "#10b981" : snapshot.link === "connecting" || snapshot.link === "reconnecting" ? "#f59e0b" : "#ef4444";
-
-  const rollDeg = snapshot.telemetry.rollDegrees || 0;
-  const pitchOffset = Math.max(-24, Math.min(24, (snapshot.telemetry.pitchDegrees || 0) * 1.5));
+    snapshot.link === "live"
+      ? "#22C55E"
+      : snapshot.link === "connecting" || snapshot.link === "reconnecting"
+        ? "#F59E0B"
+        : "#EF4444";
 
   return (
     <View style={styles.root}>
-      {/* 1. FULL-SCREEN VIDEO / SYNTHETIC FPV HORIZON */}
+      {/* 1. FULL-SCREEN CAMERA VIEWPORT */}
       <View style={StyleSheet.absoluteFill}>
         {activeFrame ? (
           <Image source={{ uri: activeFrame }} style={StyleSheet.absoluteFill} resizeMode="cover" />
         ) : (
-          <View style={styles.syntheticFpv}>
-            <Svg width="100%" height="100%" viewBox="0 0 400 220" preserveAspectRatio="xMidYMid slice">
-              {/* Horizon line tilting with IMU roll/pitch */}
-              <Line
-                x1="80"
-                y1={110 + pitchOffset - rollDeg * 1.2}
-                x2="320"
-                y2={110 + pitchOffset + rollDeg * 1.2}
-                stroke="rgba(56, 189, 248, 0.35)"
-                strokeWidth="1.2"
-                strokeDasharray="6,4"
-              />
-              {/* Center FPV Reticle */}
-              <Circle cx="200" cy="110" r="24" stroke="rgba(56, 189, 248, 0.3)" strokeWidth="1" fill="none" />
-              <Line x1="186" y1="110" x2="195" y2="110" stroke="#38bdf8" strokeWidth="1.5" />
-              <Line x1="205" y1="110" x2="214" y2="110" stroke="#38bdf8" strokeWidth="1.5" />
-              <Line x1="200" y1="96" x2="200" y2="105" stroke="#38bdf8" strokeWidth="1.5" />
-              <Line x1="200" y1="115" x2="200" y2="124" stroke="#38bdf8" strokeWidth="1.5" />
-              {/* Target bounding box indicator */}
-              <Rect
-                x="178"
-                y="88"
-                width="44"
-                height="44"
-                rx="4"
-                stroke="rgba(251, 191, 36, 0.45)"
-                strokeWidth="1"
-                strokeDasharray="4,3"
-                fill="none"
-              />
-            </Svg>
-            <View style={styles.fpvWatermark}>
-              <Text style={styles.fpvWatermarkText}>
-                {isMockMode ? "SIMULAZIONE FPV" : "NO VIDEO STREAM"} · CAM {camSide.toUpperCase()}
-              </Text>
-              <Text style={styles.fpvTargetText}>
-                {snapshot.thought.activeTarget.label} · {snapshot.telemetry.frontDistanceMeters.toFixed(2)}m
-              </Text>
-            </View>
+          <View style={styles.standbyFeed}>
+            <VideoOff size={26} color="#3F3F46" strokeWidth={1.6} />
+            <Text style={styles.standbyTitle}>
+              {isMockMode ? "Camera Standby · Modalità Demo" : "Nessun Flusso Video"}
+            </Text>
+            <Text style={styles.standbySub}>
+              {camSide === "left" ? "Sensore SX" : "Sensore DX"} ·{" "}
+              {snapshot.telemetry.frontDistanceMeters > 0
+                ? `Ostacolo frontale a ${snapshot.telemetry.frontDistanceMeters.toFixed(2)} m`
+                : "In attesa telemetria"}
+            </Text>
           </View>
         )}
       </View>
 
-      {/* 2. TOP FLOATING TELEMETRY BAR */}
+      {/* 2. TOP STATUS STRIP */}
       <View
         style={[
           styles.topBar,
           {
             top: Math.max(8, insets.top + 4),
-            left: Math.max(12, insets.left + 6),
-            right: Math.max(12, insets.right + 6),
+            left: Math.max(12, insets.left + 8),
+            right: Math.max(12, insets.right + 8),
           },
         ]}
       >
-        {/* Left: Link + FSM + Control Lock */}
-        <View style={styles.cluster}>
-          <View style={styles.pill}>
+        <View style={styles.barGroup}>
+          <View style={styles.statusItem}>
             <View style={[styles.dot, { backgroundColor: linkCol }]} />
-            <Text style={styles.pillText}>
-              {isMockMode ? "DEMO" : snapshot.link.toUpperCase()}
-            </Text>
+            <Text style={styles.barText}>{isMockMode ? "Demo" : snapshot.link}</Text>
           </View>
 
-          <View style={[styles.pill, { borderColor: riskCol }]}>
-            <Text style={[styles.pillText, { color: riskCol }]}>
-              {snapshot.telemetry.fsmState}
-            </Text>
-          </View>
+          <View style={styles.divider} />
+          <Text style={styles.barMuted}>{snapshot.telemetry.fsmState}</Text>
 
+          <View style={styles.divider} />
           <TouchableOpacity
-            style={[styles.pill, canControl ? styles.lockActive : styles.lockIdle]}
+            style={styles.lockTap}
             onPress={canControl ? onReleaseLock : onAcquireLock}
           >
             {canControl ? (
-              <Unlock size={11} color="#34d399" />
+              <Unlock size={12} color="#22C55E" />
             ) : (
-              <Lock size={11} color="#fbbf24" />
+              <Lock size={12} color="#F59E0B" />
             )}
-            <Text style={[styles.pillText, { color: canControl ? "#34d399" : "#fbbf24" }]}>
-              {canControl ? `@${lock?.holderUsername || "pilota"}` : "PRENDI CONTROLLO"}
+            <Text style={[styles.barText, { color: canControl ? "#E4E4E7" : "#F59E0B" }]}>
+              {canControl ? lock?.holderUsername || "Pilota" : "Prendi Controllo"}
             </Text>
           </TouchableOpacity>
         </View>
 
-        {/* Center: Battery + Distance + IMU */}
-        <View style={styles.cluster}>
-          <View style={styles.metricChip}>
-            <BatteryCharging size={12} color="#34d399" />
-            <Text style={styles.metricText}>
-              {snapshot.telemetry.batteryPercent}% · {snapshot.telemetry.batteryVoltage.toFixed(1)}V
-            </Text>
-          </View>
-          <View style={styles.metricChip}>
-            <Text style={styles.metricLabel}>DIST</Text>
-            <Text style={[styles.metricText, { color: "#38bdf8" }]}>
-              {snapshot.telemetry.frontDistanceMeters.toFixed(2)}m
-            </Text>
-          </View>
-          <View style={styles.metricChip}>
-            <Text style={styles.metricLabel}>IMU</Text>
-            <Text style={styles.metricText}>
-              {rollDeg.toFixed(1)}° / {snapshot.telemetry.pitchDegrees.toFixed(1)}°
-            </Text>
-          </View>
+        <View style={styles.barGroup}>
+          <Text style={styles.metricText}>
+            {snapshot.telemetry.batteryPercent}% · {snapshot.telemetry.batteryVoltage.toFixed(1)}V
+          </Text>
+          <View style={styles.divider} />
+          <Text style={styles.metricText}>
+            {snapshot.telemetry.frontDistanceMeters.toFixed(2)} m
+          </Text>
         </View>
 
-        {/* Right: Cam Switch + AI Drawer + Settings */}
-        <View style={styles.cluster}>
+        <View style={styles.barGroup}>
           <TouchableOpacity
-            style={styles.iconBtn}
+            style={styles.topBtn}
             onPress={() => setCamSide((s) => (s === "left" ? "right" : "left"))}
           >
-            <Camera size={12} color="#e2e8f0" />
-            <Text style={styles.iconBtnText}>{camSide === "left" ? "L" : "R"}</Text>
+            <Camera size={13} color="#E4E4E7" />
+            <Text style={styles.topBtnText}>{camSide === "left" ? "SX" : "DX"}</Text>
           </TouchableOpacity>
 
-          <TouchableOpacity style={styles.iconBtn} onPress={onOpenFusion}>
-            <Brain size={13} color="#38bdf8" />
-            <Text style={styles.iconBtnText}>AI & FUSION</Text>
+          <TouchableOpacity style={styles.topBtn} onPress={onOpenFusion}>
+            <Activity size={13} color="#E4E4E7" />
+            <Text style={styles.topBtnText}>Sensori</Text>
           </TouchableOpacity>
 
-          <TouchableOpacity style={styles.iconBtn} onPress={onOpenSettings}>
-            <Settings size={14} color="#e2e8f0" />
+          <TouchableOpacity style={styles.topBtn} onPress={onOpenSettings}>
+            <Sliders size={13} color="#E4E4E7" />
           </TouchableOpacity>
         </View>
       </View>
 
-      {/* 3. BOTTOM OVERLAYS (LEFT D-PAD, CENTER DECISION, RIGHT RADAR + GAIT/ESTOP) */}
+      {/* 3. BOTTOM CONTROLS */}
       <View
         pointerEvents="box-none"
         style={[
           styles.bottomArea,
           {
-            bottom: Math.max(10, insets.bottom + 4),
-            left: Math.max(12, insets.left + 6),
-            right: Math.max(12, insets.right + 6),
+            bottom: Math.max(10, insets.bottom + 6),
+            left: Math.max(14, insets.left + 8),
+            right: Math.max(14, insets.right + 8),
           },
         ]}
       >
-        {/* Bottom-Left: Tactical Vector Pad */}
-        <View style={[styles.dpadWrap, !canControl && styles.disabled]}>
-          <View style={styles.dpadRow}>
+        {/* Left Thumb: Strafe + Analog Joystick */}
+        <View style={styles.leftStickCluster}>
+          <View style={styles.strafeRow}>
             <TouchableOpacity
               disabled={!canControl}
-              style={styles.dpadBtn}
-              onPress={() => triggerMotion("CMD:STRAFE_L")}
+              style={[styles.strafeBtn, !canControl && styles.disabled]}
+              onPress={() => {
+                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+                triggerMotion("CMD:STRAFE_L");
+              }}
             >
-              <ArrowUpLeft size={18} color="#f8fafc" />
+              <ArrowLeft size={14} color="#E4E4E7" />
+              <Text style={styles.strafeText}>SX</Text>
             </TouchableOpacity>
             <TouchableOpacity
               disabled={!canControl}
-              style={[styles.dpadBtn, styles.dpadPrimary]}
-              onPress={() => triggerMotion("CMD:FORWARD")}
+              style={[styles.strafeBtn, !canControl && styles.disabled]}
+              onPress={() => {
+                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+                triggerMotion("CMD:STRAFE_R");
+              }}
             >
-              <ArrowUp size={20} color="#f8fafc" />
-            </TouchableOpacity>
-            <TouchableOpacity
-              disabled={!canControl}
-              style={styles.dpadBtn}
-              onPress={() => triggerMotion("CMD:STRAFE_R")}
-            >
-              <ArrowUpRight size={18} color="#f8fafc" />
-            </TouchableOpacity>
-          </View>
-
-          <View style={styles.dpadRow}>
-            <TouchableOpacity
-              disabled={!canControl}
-              style={styles.dpadBtn}
-              onPress={() => triggerMotion("CMD:TURN_L")}
-            >
-              <RotateCcw size={17} color="#f8fafc" />
-            </TouchableOpacity>
-            <TouchableOpacity
-              disabled={!canControl}
-              style={[styles.dpadBtn, styles.dpadStop]}
-              onPress={() => triggerMotion("CMD:STOP")}
-            >
-              <Square size={15} color="#fed7aa" fill="#fed7aa" />
-            </TouchableOpacity>
-            <TouchableOpacity
-              disabled={!canControl}
-              style={styles.dpadBtn}
-              onPress={() => triggerMotion("CMD:TURN_R")}
-            >
-              <RotateCw size={17} color="#f8fafc" />
+              <Text style={styles.strafeText}>DX</Text>
+              <ArrowRight size={14} color="#E4E4E7" />
             </TouchableOpacity>
           </View>
 
-          <View style={styles.dpadRow}>
-            <View style={styles.dpadSpacer} />
-            <TouchableOpacity
-              disabled={!canControl}
-              style={[styles.dpadBtn, styles.dpadPrimary]}
-              onPress={() => triggerMotion("CMD:BACKWARD")}
-            >
-              <ArrowDown size={20} color="#f8fafc" />
-            </TouchableOpacity>
-            <View style={styles.dpadSpacer} />
-          </View>
+          <Joystick
+            size={130}
+            disabled={!canControl}
+            onVectorChange={(cmd, spd) => triggerMotion(cmd, spd)}
+          />
         </View>
 
-        {/* Bottom-Center: Compact Decision Pill */}
-        <View style={[styles.decisionPill, { borderColor: riskCol }]}>
-          <Text style={[styles.decisionCmd, { color: riskCol }]} numberOfLines={1}>
-            {snapshot.thought.currentDecision.command}
-          </Text>
-          <Text style={styles.decisionJust} numberOfLines={1}>
-            {snapshot.thought.currentDecision.justification}
-          </Text>
-        </View>
-
-        {/* Bottom-Right: Mini Radar + Gait/Speed + E-STOP */}
-        <View style={styles.rightControls}>
+        {/* Right Thumb: Mini LiDAR + Gait/Speed + E-STOP */}
+        <View style={styles.rightCluster}>
           <LidarRadar
             points={snapshot.lidarPointsCloud}
             frontDistanceM={snapshot.telemetry.frontDistanceMeters}
             fusion={snapshot.fusion}
-            size={110}
-            compact
+            size={104}
           />
 
-          <View style={styles.actionPanel}>
-            {/* Gait Selector */}
+          <View style={styles.controlCard}>
             <View style={styles.segRow}>
-              {["STAND", "TROT", "WALK", "SIT"].map((g) => (
-                <TouchableOpacity
-                  key={g}
-                  disabled={!canControl}
-                  style={[styles.segBtn, gait === g && styles.segBtnActive, !canControl && styles.disabled]}
-                  onPress={() => {
-                    setGait(g);
-                    triggerMotion(`CMD:GAIT_${g}`);
-                  }}
-                >
-                  <Text style={[styles.segText, gait === g && styles.segTextActive]}>{g}</Text>
-                </TouchableOpacity>
-              ))}
+              {["STAND", "TROT", "WALK", "SIT"].map((g) => {
+                const active = gait === g;
+                return (
+                  <TouchableOpacity
+                    key={g}
+                    disabled={!canControl}
+                    style={[styles.segBtn, active && styles.segActive, !canControl && styles.disabled]}
+                    onPress={() => {
+                      Haptics.selectionAsync().catch(() => {});
+                      setGait(g);
+                      triggerMotion(`CMD:GAIT_${g}`);
+                    }}
+                  >
+                    <Text style={[styles.segText, active && styles.segTextActive]}>
+                      {g.charAt(0) + g.slice(1).toLowerCase()}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
             </View>
 
-            {/* Speed Selector */}
             <View style={styles.segRow}>
-              {[25, 50, 75, 100].map((v) => (
-                <TouchableOpacity
-                  key={v}
-                  style={[styles.segBtn, speed === v && styles.segSpeedActive]}
-                  onPress={() => setSpeed(v)}
-                >
-                  <Text style={[styles.segText, speed === v && styles.segSpeedText]}>{v}%</Text>
-                </TouchableOpacity>
-              ))}
+              {[25, 50, 75, 100].map((v) => {
+                const active = speed === v;
+                return (
+                  <TouchableOpacity
+                    key={v}
+                    style={[styles.segBtn, active && styles.segActive]}
+                    onPress={() => {
+                      Haptics.selectionAsync().catch(() => {});
+                      setSpeed(v);
+                    }}
+                  >
+                    <Text style={[styles.segText, active && styles.segTextActive]}>{v}%</Text>
+                  </TouchableOpacity>
+                );
+              })}
             </View>
 
-            {/* E-STOP */}
-            <TouchableOpacity style={styles.estopBtn} onPress={triggerEstop} activeOpacity={0.75}>
-              <AlertOctagon size={15} color="#ffffff" />
+            <TouchableOpacity style={styles.estopBtn} onPress={triggerEstop} activeOpacity={0.8}>
+              <OctagonAlert size={15} color="#FFFFFF" />
               <Text style={styles.estopText}>E-STOP</Text>
             </TouchableOpacity>
           </View>
@@ -360,85 +277,70 @@ export function CockpitScreen({
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: "#04070e",
+    backgroundColor: "#0B0C0E",
   },
-  syntheticFpv: {
+  standbyFeed: {
     flex: 1,
-    backgroundColor: "#050a14",
+    backgroundColor: "#0E1013",
     justifyContent: "center",
     alignItems: "center",
+    gap: 6,
   },
-  fpvWatermark: {
-    position: "absolute",
-    top: "56%",
-    alignItems: "center",
-    gap: 2,
+  standbyTitle: {
+    color: "#71717A",
+    fontSize: 13,
+    fontWeight: "600",
+    marginTop: 4,
   },
-  fpvWatermarkText: {
-    color: "rgba(148, 163, 184, 0.55)",
-    fontSize: 10,
-    fontWeight: "800",
-    letterSpacing: 1.5,
-  },
-  fpvTargetText: {
-    color: "rgba(251, 191, 36, 0.7)",
+  standbySub: {
+    color: "#52525B",
     fontSize: 11,
-    fontWeight: "700",
+    fontVariant: ["tabular-nums"],
   },
   topBar: {
     position: "absolute",
+    height: 40,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    backgroundColor: "rgba(9, 13, 22, 0.76)",
-    borderRadius: 12,
+    backgroundColor: "rgba(20, 22, 26, 0.84)",
+    borderRadius: 10,
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.12)",
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    gap: 8,
+    borderColor: "rgba(255, 255, 255, 0.09)",
+    paddingHorizontal: 12,
     zIndex: 20,
   },
-  cluster: {
+  barGroup: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  statusItem: {
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
   },
-  pill: {
+  dot: { width: 7, height: 7, borderRadius: 4 },
+  barText: { color: "#F4F4F5", fontSize: 11, fontWeight: "600" },
+  barMuted: { color: "#A1A1AA", fontSize: 11, fontWeight: "600" },
+  divider: { width: 1, height: 14, backgroundColor: "rgba(255, 255, 255, 0.1)" },
+  lockTap: { flexDirection: "row", alignItems: "center", gap: 5 },
+  metricText: {
+    color: "#E4E4E7",
+    fontSize: 11,
+    fontWeight: "600",
+    fontVariant: ["tabular-nums"],
+  },
+  topBtn: {
     flexDirection: "row",
     alignItems: "center",
     gap: 5,
-    backgroundColor: "rgba(15, 23, 42, 0.85)",
-    borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.12)",
-    borderRadius: 7,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-  },
-  dot: { width: 7, height: 7, borderRadius: 4 },
-  pillText: { color: "#f8fafc", fontSize: 10, fontWeight: "800", letterSpacing: 0.4 },
-  lockActive: { borderColor: "rgba(16, 185, 129, 0.45)", backgroundColor: "rgba(6, 78, 59, 0.45)" },
-  lockIdle: { borderColor: "rgba(251, 191, 36, 0.45)", backgroundColor: "rgba(120, 53, 15, 0.45)" },
-  metricChip: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    paddingHorizontal: 6,
-  },
-  metricLabel: { color: "#64748b", fontSize: 9, fontWeight: "800" },
-  metricText: { color: "#e2e8f0", fontSize: 11, fontWeight: "700", fontVariant: ["tabular-nums"] },
-  iconBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    backgroundColor: "rgba(30, 41, 59, 0.85)",
-    borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.12)",
-    borderRadius: 7,
-    paddingHorizontal: 8,
+    backgroundColor: "#22252B",
+    paddingHorizontal: 9,
     paddingVertical: 5,
+    borderRadius: 6,
   },
-  iconBtnText: { color: "#f8fafc", fontSize: 10, fontWeight: "800" },
+  topBtnText: { color: "#F4F4F5", fontSize: 11, fontWeight: "600" },
   bottomArea: {
     position: "absolute",
     flexDirection: "row",
@@ -446,78 +348,79 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     zIndex: 20,
   },
-  dpadWrap: {
-    backgroundColor: "rgba(9, 13, 22, 0.72)",
-    borderRadius: 16,
-    padding: 8,
-    borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.12)",
-    gap: 6,
+  leftStickCluster: {
+    alignItems: "center",
+    gap: 8,
   },
-  dpadRow: { flexDirection: "row", gap: 6 },
-  dpadBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 10,
-    backgroundColor: "rgba(30, 41, 59, 0.85)",
+  strafeRow: {
+    flexDirection: "row",
+    gap: 8,
+  },
+  strafeBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: "rgba(20, 22, 26, 0.82)",
     borderWidth: 1,
     borderColor: "rgba(255, 255, 255, 0.1)",
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  dpadPrimary: { backgroundColor: "rgba(37, 99, 235, 0.35)", borderColor: "rgba(59, 130, 246, 0.5)" },
-  dpadStop: { backgroundColor: "rgba(154, 52, 18, 0.75)", borderColor: "rgba(249, 115, 22, 0.5)" },
-  dpadSpacer: { width: 44, height: 44 },
-  decisionPill: {
-    maxWidth: 240,
-    backgroundColor: "rgba(9, 13, 22, 0.76)",
-    borderRadius: 10,
-    borderWidth: 1,
-    paddingHorizontal: 10,
+    paddingHorizontal: 12,
     paddingVertical: 6,
-    alignItems: "center",
-    marginBottom: 4,
+    borderRadius: 8,
   },
-  decisionCmd: { fontSize: 10, fontWeight: "900", letterSpacing: 0.6 },
-  decisionJust: { color: "#cbd5e1", fontSize: 10 },
-  rightControls: {
+  strafeText: { color: "#E4E4E7", fontSize: 10, fontWeight: "700" },
+  rightCluster: {
     flexDirection: "row",
     alignItems: "flex-end",
     gap: 10,
   },
-  actionPanel: {
-    width: 210,
-    backgroundColor: "rgba(9, 13, 22, 0.76)",
-    borderRadius: 14,
+  controlCard: {
+    width: 212,
+    backgroundColor: "rgba(20, 22, 26, 0.84)",
+    borderRadius: 12,
     padding: 8,
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.12)",
+    borderColor: "rgba(255, 255, 255, 0.1)",
     gap: 6,
   },
-  segRow: { flexDirection: "row", gap: 4 },
+  segRow: {
+    flexDirection: "row",
+    backgroundColor: "#14161A",
+    borderRadius: 7,
+    padding: 2,
+    gap: 2,
+  },
   segBtn: {
     flex: 1,
     paddingVertical: 6,
-    borderRadius: 6,
-    backgroundColor: "rgba(30, 41, 59, 0.85)",
+    borderRadius: 5,
     alignItems: "center",
   },
-  segBtnActive: { backgroundColor: "#065f46", borderWidth: 1, borderColor: "#10b981" },
-  segSpeedActive: { backgroundColor: "rgba(56, 189, 248, 0.22)", borderWidth: 1, borderColor: "#38bdf8" },
-  segText: { color: "#94a3b8", fontSize: 9, fontWeight: "800" },
-  segTextActive: { color: "#ecfdf5" },
-  segSpeedText: { color: "#38bdf8" },
+  segActive: {
+    backgroundColor: "#F4F4F5",
+  },
+  segText: {
+    color: "#A1A1AA",
+    fontSize: 10,
+    fontWeight: "600",
+  },
+  segTextActive: {
+    color: "#0B0C0E",
+    fontWeight: "700",
+  },
   estopBtn: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 6,
-    backgroundColor: "#dc2626",
-    borderRadius: 9,
-    paddingVertical: 11,
-    borderWidth: 1,
-    borderColor: "#f87171",
+    backgroundColor: "#DC2626",
+    borderRadius: 8,
+    paddingVertical: 10,
   },
-  estopText: { color: "#ffffff", fontSize: 13, fontWeight: "900", letterSpacing: 1.2 },
-  disabled: { opacity: 0.45 },
+  estopText: {
+    color: "#FFFFFF",
+    fontSize: 12,
+    fontWeight: "800",
+    letterSpacing: 1,
+  },
+  disabled: { opacity: 0.4 },
 });

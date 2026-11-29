@@ -1,6 +1,6 @@
 import React from "react";
 import { View, Text, TouchableOpacity, ScrollView, StyleSheet, ActivityIndicator } from "react-native";
-import { X, Settings, RefreshCw, LogOut } from "lucide-react-native";
+import { X } from "lucide-react-native";
 import { useOtaUpdates } from "@/hooks/useOtaUpdates";
 import type { AuthUser, ServerProfile } from "@/types/mar";
 
@@ -20,32 +20,28 @@ export function SettingsModal({ user, profile, isRustCore, isMockMode, onLogout,
     <View style={styles.backdrop}>
       <View style={styles.modal}>
         <View style={styles.header}>
-          <View style={styles.titleRow}>
-            <Settings size={15} color="#34d399" />
-            <Text style={styles.headerTitle}>IMPOSTAZIONI & OTA</Text>
-          </View>
+          <Text style={styles.headerTitle}>Impostazioni</Text>
           <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
-            <X size={16} color="#e2e8f0" />
+            <X size={16} color="#A1A1AA" />
           </TouchableOpacity>
         </View>
 
         <ScrollView contentContainerStyle={styles.scroll}>
           <View style={styles.rowCards}>
             <View style={styles.card}>
-              <Text style={styles.sectionTitle}>SESSIONE</Text>
+              <Text style={styles.sectionTitle}>Sessione</Text>
               <Text style={styles.rowText}>
-                @{user?.username} ({isMockMode ? "DEMO" : user?.isAdmin ? "ADMIN" : "OPERATOR"})
+                @{user?.username} ({isMockMode ? "Demo" : user?.isAdmin ? "Admin" : "Operatore"})
               </Text>
               <Text style={styles.subText}>
-                Engine: {isRustCore ? "Rust Native (mar-core)" : "Expo JS Fallback"}
+                {isRustCore ? "Rust Native (mar-core)" : "Expo JS Fallback"}
               </Text>
-              <Text style={styles.subText}>Profilo: {profile.label}</Text>
-              <Text style={styles.subText} numberOfLines={1}>API: {profile.apiBaseUrl}</Text>
-              <Text style={styles.subText} numberOfLines={1}>WS: {profile.gatewayWsUrl}</Text>
+              <Text style={styles.subText} numberOfLines={1}>{profile.apiBaseUrl}</Text>
+              <Text style={styles.subText} numberOfLines={1}>{profile.gatewayWsUrl}</Text>
             </View>
 
             <View style={styles.card}>
-              <Text style={styles.sectionTitle}>EAS UPDATE (OTA)</Text>
+              <Text style={styles.sectionTitle}>Aggiornamenti OTA</Text>
               <Text style={styles.rowText}>Canale: {status.channel}</Text>
               <Text style={styles.subText}>Runtime: {status.runtimeVersion}</Text>
               <Text style={styles.subText} numberOfLines={1}>ID: {status.updateId}</Text>
@@ -57,22 +53,16 @@ export function SettingsModal({ user, profile, isRustCore, isMockMode, onLogout,
                 disabled={status.checking || status.downloading}
               >
                 {status.checking || status.downloading ? (
-                  <ActivityIndicator color="#060911" size="small" />
+                  <ActivityIndicator color="#0B0C0E" size="small" />
                 ) : (
-                  <View style={styles.btnInner}>
-                    <RefreshCw size={12} color="#060911" />
-                    <Text style={styles.otaBtnText}>VERIFICA OTA</Text>
-                  </View>
+                  <Text style={styles.otaBtnText}>Verifica Aggiornamenti</Text>
                 )}
               </TouchableOpacity>
             </View>
           </View>
 
           <TouchableOpacity style={styles.logoutBtn} onPress={onLogout}>
-            <View style={styles.btnInner}>
-              <LogOut size={13} color="#fef2f2" />
-              <Text style={styles.logoutText}>ESCI / CAMBIA CONNESSIONE</Text>
-            </View>
+            <Text style={styles.logoutText}>Disconnetti</Text>
           </TouchableOpacity>
         </ScrollView>
       </View>
@@ -87,7 +77,7 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: "rgba(2, 6, 14, 0.72)",
+    backgroundColor: "rgba(0, 0, 0, 0.65)",
     justifyContent: "center",
     alignItems: "center",
     padding: 20,
@@ -95,12 +85,12 @@ const styles = StyleSheet.create({
   },
   modal: {
     width: "100%",
-    maxWidth: 620,
+    maxWidth: 580,
     maxHeight: "90%",
-    backgroundColor: "#0f172a",
-    borderRadius: 14,
+    backgroundColor: "#14161A",
+    borderRadius: 12,
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.14)",
+    borderColor: "rgba(255, 255, 255, 0.09)",
     overflow: "hidden",
   },
   header: {
@@ -110,40 +100,36 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 12,
     borderBottomWidth: 1,
-    borderBottomColor: "rgba(255, 255, 255, 0.08)",
+    borderBottomColor: "rgba(255, 255, 255, 0.06)",
   },
-  titleRow: { flexDirection: "row", alignItems: "center", gap: 7 },
-  headerTitle: { color: "#f8fafc", fontSize: 12, fontWeight: "800", letterSpacing: 1 },
-  closeBtn: { padding: 5, borderRadius: 6, backgroundColor: "rgba(255, 255, 255, 0.08)" },
+  headerTitle: { color: "#F4F4F5", fontSize: 13, fontWeight: "700" },
+  closeBtn: { padding: 4 },
   scroll: { padding: 14, gap: 12 },
   rowCards: { flexDirection: "row", gap: 12 },
   card: {
     flex: 1,
-    backgroundColor: "#060911",
-    borderRadius: 10,
+    backgroundColor: "#0B0C0E",
+    borderRadius: 8,
     padding: 12,
-    borderWidth: 1,
-    borderColor: "#1e293b",
     gap: 5,
   },
-  sectionTitle: { color: "#94a3b8", fontSize: 10, fontWeight: "800", letterSpacing: 0.8, marginBottom: 2 },
-  rowText: { color: "#f8fafc", fontSize: 12, fontWeight: "700" },
-  subText: { color: "#94a3b8", fontSize: 10 },
-  errorText: { color: "#f87171", fontSize: 10, marginTop: 2 },
+  sectionTitle: { color: "#71717A", fontSize: 11, fontWeight: "600", marginBottom: 2 },
+  rowText: { color: "#F4F4F5", fontSize: 12, fontWeight: "600" },
+  subText: { color: "#71717A", fontSize: 11 },
+  errorText: { color: "#EF4444", fontSize: 11, marginTop: 2 },
   otaBtn: {
     marginTop: 6,
-    backgroundColor: "#38bdf8",
+    backgroundColor: "#F4F4F5",
     borderRadius: 7,
     paddingVertical: 8,
     alignItems: "center",
   },
-  otaBtnText: { color: "#060911", fontSize: 11, fontWeight: "800" },
-  btnInner: { flexDirection: "row", alignItems: "center", gap: 6 },
+  otaBtnText: { color: "#0B0C0E", fontSize: 11, fontWeight: "700" },
   logoutBtn: {
-    backgroundColor: "#7f1d1d",
-    borderRadius: 9,
+    backgroundColor: "#27272A",
+    borderRadius: 8,
     paddingVertical: 11,
     alignItems: "center",
   },
-  logoutText: { color: "#fef2f2", fontSize: 11, fontWeight: "800", letterSpacing: 0.6 },
+  logoutText: { color: "#EF4444", fontSize: 12, fontWeight: "700" },
 });

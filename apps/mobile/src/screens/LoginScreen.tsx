@@ -9,7 +9,7 @@ import {
   ScrollView,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Cpu, Radio, ShieldCheck, Zap } from "lucide-react-native";
+import { Play } from "lucide-react-native";
 import { DEFAULT_SERVER_PROFILES, type ServerProfile, type ServerProfileId } from "@/types/mar";
 
 type Props = {
@@ -56,58 +56,32 @@ export function LoginScreen({
       contentContainerStyle={[
         styles.container,
         {
-          paddingLeft: Math.max(20, insets.left),
-          paddingRight: Math.max(20, insets.right),
+          paddingLeft: Math.max(24, insets.left),
+          paddingRight: Math.max(24, insets.right),
         },
       ]}
     >
       <View style={styles.columns}>
-        {/* Left Column: Brand + Simulation Quick Access */}
+        {/* Left: Brand & Demo */}
         <View style={styles.leftCol}>
-          <View style={styles.brandRow}>
-            <View style={styles.logoDot} />
-            <Text style={styles.brand}>M.A.R. CONSOLE</Text>
-          </View>
+          <Text style={styles.brand}>M.A.R.</Text>
           <Text style={styles.tagline}>
-            Teleoperazione FPV & Supervisione Autonoma Quadrupede
+            Controller mobile per il quadrupede autonomo M.A.R.
+          </Text>
+          <Text style={styles.metaText}>
+            {isRustCore ? "Rust Native Core" : "Expo JS"} · EAS OTA
           </Text>
 
-          <View style={styles.chipRow}>
-            <View style={styles.chip}>
-              <Cpu size={12} color="#34d399" />
-              <Text style={styles.chipText}>
-                {isRustCore ? "Rust Native Core" : "Expo JS Engine"}
-              </Text>
-            </View>
-            <View style={styles.chip}>
-              <Radio size={12} color="#38bdf8" />
-              <Text style={styles.chipText}>EAS OTA Ready</Text>
-            </View>
-          </View>
-
-          <TouchableOpacity style={styles.mockCard} onPress={onSkipLogin} activeOpacity={0.82}>
-            <View style={styles.mockTop}>
-              <View style={styles.mockPill}>
-                <Zap size={11} color="#090d16" />
-                <Text style={styles.mockPillText}>DEMO INTERATTIVA</Text>
-              </View>
-              <Text style={styles.mockGo}>AVVIA →</Text>
-            </View>
-            <Text style={styles.mockTitle}>Salta Login & Simula Rover</Text>
-            <Text style={styles.mockDesc}>
-              Testa subito il Cockpit FPV orizzontale, il radar LiDAR 360°, le andature e l'E-STOP senza server collegato.
-            </Text>
+          <TouchableOpacity style={styles.demoBtn} onPress={onSkipLogin} activeOpacity={0.8}>
+            <Play size={14} color="#0B0C0E" fill="#0B0C0E" />
+            <Text style={styles.demoBtnText}>Avvia Demo Simulata</Text>
           </TouchableOpacity>
         </View>
 
-        {/* Right Column: Real Rover Authentication */}
+        {/* Right: Auth Card */}
         <View style={styles.rightCol}>
           <View style={styles.card}>
-            <View style={styles.cardHeader}>
-              <ShieldCheck size={14} color="#9ca3af" />
-              <Text style={styles.sectionLabel}>CONNESSIONE ROVER REALE</Text>
-            </View>
-
+            <Text style={styles.sectionLabel}>Server</Text>
             <View style={styles.presetRow}>
               {(Object.keys(DEFAULT_SERVER_PROFILES) as ServerProfileId[]).map((id) => {
                 const active = profile.id === id;
@@ -118,7 +92,7 @@ export function LoginScreen({
                     onPress={() => onSelectPreset(id)}
                   >
                     <Text style={[styles.presetText, active && styles.presetTextActive]}>
-                      {id.toUpperCase()}
+                      {id === "production" ? "Cloud" : id === "tailscale" ? "Tailscale" : "Custom"}
                     </Text>
                   </TouchableOpacity>
                 );
@@ -129,13 +103,13 @@ export function LoginScreen({
             </Text>
 
             {profile.id === "custom" && (
-              <View style={styles.customRow}>
+              <View style={styles.rowGap}>
                 <TextInput
                   style={[styles.input, { flex: 1 }]}
                   value={customApi}
                   onChangeText={setCustomApi}
                   placeholder="API URL"
-                  placeholderTextColor="#6b7280"
+                  placeholderTextColor="#52525B"
                   autoCapitalize="none"
                 />
                 <TextInput
@@ -143,19 +117,19 @@ export function LoginScreen({
                   value={customWs}
                   onChangeText={setCustomWs}
                   placeholder="WS URL"
-                  placeholderTextColor="#6b7280"
+                  placeholderTextColor="#52525B"
                   autoCapitalize="none"
                 />
               </View>
             )}
 
-            <View style={styles.credRow}>
+            <View style={styles.rowGap}>
               <TextInput
                 style={[styles.input, { flex: 1 }]}
                 value={username}
                 onChangeText={setUsername}
                 placeholder="Username"
-                placeholderTextColor="#6b7280"
+                placeholderTextColor="#52525B"
                 autoCapitalize="none"
               />
               <TextInput
@@ -163,7 +137,7 @@ export function LoginScreen({
                 value={password}
                 onChangeText={setPassword}
                 placeholder="Password"
-                placeholderTextColor="#6b7280"
+                placeholderTextColor="#52525B"
                 secureTextEntry
               />
             </View>
@@ -172,9 +146,9 @@ export function LoginScreen({
 
             <TouchableOpacity style={styles.loginBtn} onPress={handleLogin} disabled={loading}>
               {loading ? (
-                <ActivityIndicator color="#ffffff" />
+                <ActivityIndicator color="#0B0C0E" />
               ) : (
-                <Text style={styles.loginBtnText}>CONNETTI AL ROVER</Text>
+                <Text style={styles.loginBtnText}>Accedi</Text>
               )}
             </TouchableOpacity>
           </View>
@@ -187,106 +161,68 @@ export function LoginScreen({
 const styles = StyleSheet.create({
   container: {
     flexGrow: 1,
-    backgroundColor: "#060911",
+    backgroundColor: "#0B0C0E",
     justifyContent: "center",
     paddingVertical: 16,
   },
   columns: {
     flexDirection: "row",
-    gap: 18,
+    gap: 28,
     alignItems: "center",
-    maxWidth: 880,
+    maxWidth: 820,
     width: "100%",
     alignSelf: "center",
   },
-  leftCol: {
-    flex: 1,
+  leftCol: { flex: 0.9, gap: 8 },
+  rightCol: { flex: 1.1 },
+  brand: { color: "#F4F4F5", fontSize: 28, fontWeight: "800", letterSpacing: 1 },
+  tagline: { color: "#A1A1AA", fontSize: 13, lineHeight: 18 },
+  metaText: { color: "#52525B", fontSize: 11, fontWeight: "600", marginBottom: 8 },
+  demoBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    backgroundColor: "#F4F4F5",
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderRadius: 9,
+    alignSelf: "flex-start",
+  },
+  demoBtnText: { color: "#0B0C0E", fontSize: 13, fontWeight: "700" },
+  card: {
+    backgroundColor: "#14161A",
+    borderRadius: 12,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: "rgba(255, 255, 255, 0.08)",
     gap: 10,
   },
-  rightCol: {
-    flex: 1.1,
-  },
-  brandRow: { flexDirection: "row", alignItems: "center", gap: 8 },
-  logoDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: "#10b981" },
-  brand: { color: "#f8fafc", fontSize: 22, fontWeight: "900", letterSpacing: 1.5 },
-  tagline: { color: "#94a3b8", fontSize: 12, lineHeight: 16 },
-  chipRow: { flexDirection: "row", gap: 8, marginTop: 2 },
-  chip: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    backgroundColor: "#0f172a",
-    borderWidth: 1,
-    borderColor: "#1e293b",
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 6,
-  },
-  chipText: { color: "#cbd5e1", fontSize: 10, fontWeight: "700" },
-  mockCard: {
-    marginTop: 6,
-    backgroundColor: "rgba(16, 185, 129, 0.1)",
-    borderWidth: 1.5,
-    borderColor: "#10b981",
-    borderRadius: 12,
-    padding: 12,
-    gap: 4,
-  },
-  mockTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  mockPill: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    backgroundColor: "#10b981",
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 4,
-  },
-  mockPillText: { color: "#060911", fontSize: 9, fontWeight: "900" },
-  mockGo: { color: "#34d399", fontSize: 11, fontWeight: "800" },
-  mockTitle: { color: "#f8fafc", fontSize: 14, fontWeight: "800", marginTop: 2 },
-  mockDesc: { color: "#94a3b8", fontSize: 11, lineHeight: 15 },
-  card: {
-    backgroundColor: "#0f172a",
-    borderRadius: 14,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: "#1e293b",
-    gap: 9,
-  },
-  cardHeader: { flexDirection: "row", alignItems: "center", gap: 6 },
-  sectionLabel: { color: "#94a3b8", fontSize: 10, fontWeight: "800", letterSpacing: 1 },
-  presetRow: { flexDirection: "row", gap: 6 },
-  presetBtn: {
-    flex: 1,
-    paddingVertical: 7,
-    borderRadius: 7,
-    backgroundColor: "#1e293b",
-    alignItems: "center",
-  },
-  presetBtnActive: { backgroundColor: "#065f46", borderWidth: 1, borderColor: "#10b981" },
-  presetText: { color: "#94a3b8", fontSize: 10, fontWeight: "800" },
-  presetTextActive: { color: "#ecfdf5" },
-  endpointHint: { color: "#64748b", fontSize: 10 },
-  customRow: { flexDirection: "row", gap: 8 },
-  credRow: { flexDirection: "row", gap: 8 },
+  sectionLabel: { color: "#71717A", fontSize: 11, fontWeight: "600" },
+  presetRow: { flexDirection: "row", backgroundColor: "#0B0C0E", borderRadius: 8, padding: 3, gap: 3 },
+  presetBtn: { flex: 1, paddingVertical: 6, borderRadius: 6, alignItems: "center" },
+  presetBtnActive: { backgroundColor: "#27272A" },
+  presetText: { color: "#71717A", fontSize: 11, fontWeight: "600" },
+  presetTextActive: { color: "#F4F4F5" },
+  endpointHint: { color: "#52525B", fontSize: 11 },
+  rowGap: { flexDirection: "row", gap: 8 },
   input: {
-    backgroundColor: "#060911",
+    backgroundColor: "#0B0C0E",
     borderWidth: 1,
-    borderColor: "#334155",
+    borderColor: "rgba(255, 255, 255, 0.1)",
     borderRadius: 8,
     paddingHorizontal: 10,
     paddingVertical: 9,
-    color: "#f8fafc",
+    color: "#F4F4F5",
     fontSize: 13,
   },
-  errorText: { color: "#f87171", fontSize: 11 },
+  errorText: { color: "#EF4444", fontSize: 11 },
   loginBtn: {
     marginTop: 2,
-    backgroundColor: "#2563eb",
-    borderRadius: 9,
+    backgroundColor: "#27272A",
+    borderRadius: 8,
     paddingVertical: 11,
     alignItems: "center",
   },
-  loginBtnText: { color: "#ffffff", fontWeight: "800", fontSize: 12, letterSpacing: 0.8 },
+  loginBtnText: { color: "#F4F4F5", fontWeight: "700", fontSize: 13 },
 });

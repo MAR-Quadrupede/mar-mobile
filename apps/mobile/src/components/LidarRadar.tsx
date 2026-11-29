@@ -8,16 +8,20 @@ type Props = {
   frontDistanceM: number;
   fusion: FusionState | null;
   size?: number;
-  compact?: boolean;
 };
 
-export function LidarRadar({ points, frontDistanceM, fusion, size = 120, compact = true }: Props) {
+export function LidarRadar({ points, frontDistanceM, fusion, size = 104 }: Props) {
   const cx = size / 2;
   const cy = size / 2;
-  const maxR = size * 0.45;
+  const maxR = size * 0.46;
   const maxMeters = 3.5;
 
-  const sectorWedge = (index: number, riskCol: string) => {
+  const sectorWedge = (index: number, level?: string) => {
+    const upper = (level || "").toUpperCase();
+    if (upper !== "MODERATE" && upper !== "HIGH" && upper !== "CRITICAL") {
+      return null;
+    }
+    const riskCol = riskColor(upper);
     const startDeg = index * 45 - 22.5 - 90;
     const endDeg = startDeg + 45;
     const r1 = maxR * 0.22;
@@ -36,72 +40,49 @@ export function LidarRadar({ points, frontDistanceM, fusion, size = 120, compact
         key={index}
         d={`M ${x1} ${y1} L ${x2} ${y2} A ${r2} ${r2} 0 0 1 ${x3} ${y3} L ${x4} ${y4} A ${r1} ${r1} 0 0 0 ${x1} ${y1} Z`}
         fill={riskCol}
-        fillOpacity={0.14}
-        stroke={riskCol}
-        strokeOpacity={0.28}
-        strokeWidth={0.7}
+        fillOpacity={0.16}
       />
     );
   };
 
   return (
-    <View style={[styles.wrap, compact ? styles.compactWrap : styles.fullWrap, { width: size + 12 }]}>
+    <View style={[styles.wrap, { width: size + 8 }]}>
       <Svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
         <G>
-          <Circle cx={cx} cy={cy} r={maxR} fill="rgba(6, 10, 18, 0.65)" />
-          {SECTOR_ORDER.map((name, idx) => {
-            const sec = fusion?.sectors?.[name];
-            return sectorWedge(idx, riskColor(sec?.level));
-          })}
+          <Circle cx={cx} cy={cy} r={maxR} fill="rgba(14, 16, 20, 0.8)" />
+          {SECTOR_ORDER.map((name, idx) => sectorWedge(idx, fusion?.sectors?.[name]?.level))}
 
-          {[0.33, 0.66, 1].map((f) => (
+          {[0.35, 0.7, 1].map((f) => (
             <Circle
               key={f}
               cx={cx}
               cy={cy}
               r={maxR * f}
-              stroke="rgba(148, 163, 184, 0.22)"
+              stroke="rgba(255, 255, 255, 0.1)"
               strokeWidth={0.8}
               fill="none"
             />
           ))}
 
-          <Line
-            x1={cx - maxR}
-            y1={cy}
-            x2={cx + maxR}
-            y2={cy}
-            stroke="rgba(148, 163, 184, 0.18)"
-            strokeWidth={0.8}
-          />
-          <Line
-            x1={cx}
-            y1={cy - maxR}
-            x2={cx}
-            y2={cy + maxR}
-            stroke="rgba(148, 163, 184, 0.18)"
-            strokeWidth={0.8}
-          />
+          <Line x1={cx - maxR} y1={cy} x2={cx + maxR} y2={cy} stroke="rgba(255,255,255,0.07)" strokeWidth={0.8} />
+          <Line x1={cx} y1={cy - maxR} x2={cx} y2={cy + maxR} stroke="rgba(255,255,255,0.07)" strokeWidth={0.8} />
 
           {points.slice(0, 180).map(([xM, yM], idx) => {
             const px = cx + (xM / maxMeters) * maxR;
             const py = cy - (yM / maxMeters) * maxR;
             if (Math.hypot(px - cx, py - cy) > maxR) return null;
-            return <Circle key={idx} cx={px} cy={py} r={1.6} fill="#38bdf8" />;
+            return <Circle key={idx} cx={px} cy={py} r={1.4} fill="#E4E4E7" />;
           })}
 
-          {/* Rover heading chevron */}
           <Polygon
-            points={`${cx},${cy - 6} ${cx - 4.5},${cy + 4} ${cx},${cy + 2} ${cx + 4.5},${cy + 4}`}
-            fill="#10b981"
+            points={`${cx},${cy - 5} ${cx - 4},${cy + 4} ${cx},${cy + 2} ${cx + 4},${cy + 4}`}
+            fill="#22C55E"
           />
         </G>
       </Svg>
-      <View style={styles.distPill}>
-        <Text style={styles.distText}>
-          {frontDistanceM > 0 ? `${frontDistanceM.toFixed(2)}m` : "—"}
-        </Text>
-      </View>
+      <Text style={styles.distText}>
+        {frontDistanceM > 0 ? `${frontDistanceM.toFixed(2)}m` : "—"}
+      </Text>
     </View>
   );
 }
@@ -111,30 +92,17 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     borderRadius: 999,
-    padding: 6,
+    padding: 4,
+    backgroundColor: "rgba(20, 22, 26, 0.8)",
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.14)",
-  },
-  compactWrap: {
-    backgroundColor: "rgba(9, 13, 22, 0.72)",
-  },
-  fullWrap: {
-    backgroundColor: "#0f172a",
-  },
-  distPill: {
-    position: "absolute",
-    bottom: 4,
-    backgroundColor: "rgba(9, 13, 22, 0.88)",
-    paddingHorizontal: 6,
-    paddingVertical: 1,
-    borderRadius: 6,
-    borderWidth: 1,
-    borderColor: "rgba(56, 189, 248, 0.35)",
+    borderColor: "rgba(255, 255, 255, 0.12)",
   },
   distText: {
-    color: "#38bdf8",
+    position: "absolute",
+    bottom: 6,
+    color: "#A1A1AA",
     fontSize: 9,
-    fontWeight: "800",
+    fontWeight: "700",
     fontVariant: ["tabular-nums"],
   },
 });
