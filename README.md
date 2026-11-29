@@ -19,7 +19,7 @@ mar-mobile/
 ├── apps/
 │   └── mobile/              # Applicazione Expo / React Native
 │       ├── App.tsx          # Root container con tab bar
-│       ├── app.json         # Configurazione Expo & EAS (ID: 52ea6042-c579-4b85-b7a3-e1d6d45aaed3)
+│       ├── app.json         # Configurazione Expo & EAS (ID: d81436bc-1ab7-40e9-9ee6-a2938b581e16)
 │       ├── eas.json         # Profili di build (development, preview, production)
 │       └── src/
 │           ├── components/  # LidarRadar (SVG polare a 8 settori)

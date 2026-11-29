@@ -1,7 +1,7 @@
 {
   "expo": {
     "name": "M.A.R. Console",
-    "slug": "mar-app",
+    "slug": "mar-mobile",
     "version": "1.0.0",
     "orientation": "portrait",
     "scheme": "marconsole",
@@ -12,7 +12,7 @@
     },
     "updates": {
       "enabled": true,
-      "url": "https://u.expo.dev/52ea6042-c579-4b85-b7a3-e1d6d45aaed3",
+      "url": "https://u.expo.dev/d81436bc-1ab7-40e9-9ee6-a2938b581e16",
       "checkAutomatically": "ON_LOAD",
       "fallbackToCacheTimeout": 0
     },
@@ -32,9 +32,9 @@
     ],
     "extra": {
       "eas": {
-        "projectId": "52ea6042-c579-4b85-b7a3-e1d6d45aaed3"
+        "projectId": "d81436bc-1ab7-40e9-9ee6-a2938b581e16"
       }
     },
-    "owner": "gianlu1107"
+    "owner": "mar-quadrupede"
   }
 }
