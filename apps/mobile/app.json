@@ -3,7 +3,7 @@
     "name": "M.A.R. Console",
     "slug": "mar-mobile",
     "version": "1.0.0",
-    "orientation": "portrait",
+    "orientation": "landscape",
     "scheme": "marconsole",
     "userInterfaceStyle": "dark",
     "runtimeVersion": {
@@ -29,7 +29,8 @@
       "expo-secure-store",
       "expo-updates",
       "expo-asset",
-      "expo-status-bar"
+      "expo-status-bar",
+      "expo-screen-orientation"
     ],
     "extra": {
       "eas": {
