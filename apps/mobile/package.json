@@ -1,0 +1,37 @@
+{
+  "name": "mar-mobile",
+  "version": "1.0.0",
+  "private": true,
+  "main": "index.ts",
+  "scripts": {
+    "start": "expo start --dev-client",
+    "android": "expo run:android",
+    "ios": "expo run:ios",
+    "typecheck": "tsc --noEmit",
+    "test": "jest",
+    "ota:preview": "eas update --branch preview --message",
+    "ota:production": "eas update --branch production --message",
+    "eas-build-pre-install": "bash ../../scripts/eas-prebuild-rust.sh"
+  },
+  "dependencies": {
+    "expo": "~52.0.25",
+    "expo-dev-client": "~5.0.9",
+    "expo-haptics": "~14.0.1",
+    "expo-secure-store": "~14.0.1",
+    "expo-status-bar": "~2.0.1",
+    "expo-updates": "~0.27.5",
+    "lucide-react-native": "^0.468.0",
+    "mar-core-native": "file:../../modules/mar-core-native",
+    "react": "18.3.1",
+    "react-native": "0.76.9",
+    "react-native-safe-area-context": "4.12.0",
+    "react-native-svg": "15.8.0"
+  },
+  "devDependencies": {
+    "@types/jest": "^29.5.14",
+    "@types/react": "~18.3.12",
+    "jest": "^29.7.0",
+    "ts-jest": "^29.2.5",
+    "typescript": "^5.7.2"
+  }
+}

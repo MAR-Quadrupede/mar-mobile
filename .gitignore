@@ -1,0 +1,38 @@
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Node & Expo
+node_modules/
+.expo/
+dist/
+web-build/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Native build artifacts
+*.orig.*
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+
+# Rust & Cargo
+target/
+rust/mar-core/target/
+**/*.rs.bk
+
+# Generated native binaries (rebuilt by scripts/build-rust.sh)
+modules/mar-core-native/ios/MarCore.xcframework
+modules/mar-core-native/android/src/main/jniLibs/
+
+# Android / iOS intermediate build dirs
+android/.gradle
+android/build
+android/app/build
+ios/Pods
+ios/build
+ios/*.xcworkspace

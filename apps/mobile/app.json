@@ -1,0 +1,40 @@
+{
+  "expo": {
+    "name": "M.A.R. Console",
+    "slug": "mar-app",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "marconsole",
+    "userInterfaceStyle": "dark",
+    "newArchEnabled": true,
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "enabled": true,
+      "url": "https://u.expo.dev/52ea6042-c579-4b85-b7a3-e1d6d45aaed3",
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "it.gianlucamorello.mar"
+    },
+    "android": {
+      "package": "it.gianlucamorello.mar",
+      "adaptiveIcon": {
+        "backgroundColor": "#090d16"
+      }
+    },
+    "plugins": [
+      "expo-secure-store",
+      "expo-updates"
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "52ea6042-c579-4b85-b7a3-e1d6d45aaed3"
+      }
+    },
+    "owner": "gianlu1107"
+  }
+}

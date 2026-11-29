@@ -1,0 +1,4 @@
+module mar_coreFFI {
+    header "mar_coreFFI.h"
+    export *
+}

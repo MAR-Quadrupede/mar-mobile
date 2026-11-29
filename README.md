@@ -1,0 +1,65 @@
+# M.A.R. Mobile Console (`mar-mobile`)
+
+App mobile nativa per la teleoperazione, il controllo supervisionato e il monitoraggio in tempo reale del quadrupede **M.A.R.** (Modello Autonomo Robotico).
+
+---
+
+## Architettura
+
+- **Rust Core (`rust/mar-core`)**: Core asincrono ad alte prestazioni basato su `tokio`, `reqwest`, `tokio-tungstenite` e `uniffi`. Gestisce networking WebSocket, streaming MJPEG ad alta velocità con zero buffer bloat, autenticazione JWT, heartbeat del lock di controllo e ingestion di tutti i topic MQTT (`mar/fsm/*`, `mar/lidar/*`, `mar/vision/*`, `mar/imu/*`, `mar/hardware/*`).
+- **Ponte Nativo (`modules/mar-core-native`)**: Modulo Expo locale che espone le API Rust compilate in Swift e Kotlin tramite binding UniFFI stabili.
+- **Expo App (`apps/mobile`)**: Applicazione React Native con Expo SDK 52, supporto OTA istantaneo tramite **EAS Update**, navigazione multi-tab (Cockpit, Sensor Fusion & AI, Impostazioni), radar LiDAR polare a 360°, controlli di andatura e E-STOP tattile con feedback aptico.
+
+---
+
+## Struttura della Repository
+
+```
+mar-mobile/
+├── apps/
+│   └── mobile/              # Applicazione Expo / React Native
+│       ├── App.tsx          # Root container con tab bar
+│       ├── app.json         # Configurazione Expo & EAS (ID: 52ea6042-c579-4b85-b7a3-e1d6d45aaed3)
+│       ├── eas.json         # Profili di build (development, preview, production)
+│       └── src/
+│           ├── components/  # LidarRadar (SVG polare a 8 settori)
+│           ├── hooks/       # useMarCore, useOtaUpdates
+│           ├── screens/     # CockpitScreen, FusionThoughtScreen, LoginScreen, SettingsScreen
+│           ├── services/    # marBridge (interfaccia nativa/fallback)
+│           └── types/       # Modelli tipizzati per telemetria, FSM e profili server
+├── modules/
+│   └── mar-core-native/     # Local Expo Module (Swift + Kotlin via UniFFI)
+├── rust/
+│   └── mar-core/            # Rust Crate (cdylib/staticlib/lib)
+└── scripts/
+    ├── build-rust.sh        # Script di compilazione cross-target e generazione binding
+    └── eas-prebuild-rust.sh # Hook EAS Build per la compilazione Rust in cloud
+```
+
+---
+
+## Sviluppo & Test
+
+### Test Unitari Rust
+```bash
+cd rust/mar-core
+cargo test
+```
+
+### Typecheck & Test Jest
+```bash
+cd apps/mobile
+npm run typecheck
+npm test
+```
+
+### Build EAS & OTA Update
+```bash
+cd apps/mobile
+
+# Build Android (APK preview installabile)
+eas build --profile preview --platform android
+
+# Deploy aggiornamento OTA istantaneo
+eas update --branch preview --message "Descrizione release"
+```

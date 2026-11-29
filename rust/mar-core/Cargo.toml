@@ -1,0 +1,24 @@
+[package]
+name = "mar-core"
+version = "0.1.0"
+edition = "2021"
+description = "Lightweight Rust core for M.A.R. mobile teleoperation, telemetry, and MJPEG streaming"
+
+[lib]
+crate-type = ["cdylib", "staticlib", "lib"]
+name = "mar_core"
+
+[dependencies]
+tokio = { version = "1.41", features = ["rt-multi-thread", "sync", "time", "macros"] }
+tokio-tungstenite = { version = "0.24", features = ["rustls-tls-webpki-roots"] }
+futures-util = "0.3"
+reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "rustls-tls"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+uniffi = { version = "0.28", features = ["cli"] }
+base64 = "0.22"
+bytes = "1.8"
+thiserror = "2.0"
+
+[dev-dependencies]
+tokio = { version = "1.41", features = ["rt-multi-thread", "macros"] }

@@ -1,0 +1,9 @@
+{
+  "platforms": ["ios", "android"],
+  "ios": {
+    "modules": ["MarCoreNativeModule"]
+  },
+  "android": {
+    "modules": ["it.gianlucamorello.mar.MarCoreNativeModule"]
+  }
+}
