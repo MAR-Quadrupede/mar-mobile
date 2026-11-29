@@ -6,7 +6,6 @@
     "orientation": "portrait",
     "scheme": "marconsole",
     "userInterfaceStyle": "dark",
-    "newArchEnabled": true,
     "runtimeVersion": {
       "policy": "appVersion"
     },
@@ -29,7 +28,8 @@
     "plugins": [
       "expo-secure-store",
       "expo-updates",
-      "expo-asset"
+      "expo-asset",
+      "expo-status-bar"
     ],
     "extra": {
       "eas": {
