@@ -106,7 +106,21 @@ export function CockpitScreen({
           {activeFrame ? (
             <Image source={{ uri: activeFrame }} style={styles.videoImg} resizeMode="cover" />
           ) : (
-            <Text style={styles.videoPlaceholder}>In attesa stream MJPEG…</Text>
+            <View style={styles.mockVideoHud}>
+              <View style={styles.hudHeader}>
+                <Text style={styles.hudTitle}>SIMULAZIONE STEREO VISION HUD</Text>
+                <Text style={styles.hudBadge}>CAM {camSide.toUpperCase()}</Text>
+              </View>
+              <View style={styles.hudReticle}>
+                <View style={styles.hudCrossHoriz} />
+                <View style={styles.hudCrossVert} />
+                <View style={styles.hudBox} />
+              </View>
+              <View style={styles.hudFooter}>
+                <Text style={styles.hudText}>RIS: 1280x720 · FPS: 30 · FOV: 110°</Text>
+                <Text style={styles.hudTarget}>TARGET: OSTACOLO [1.35m | 94%]</Text>
+              </View>
+            </View>
           )}
         </View>
       </View>
@@ -273,6 +287,23 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   videoImg: { width: "100%", height: "100%" },
+  mockVideoHud: {
+    width: "100%",
+    height: "100%",
+    backgroundColor: "#030712",
+    padding: 10,
+    justifyContent: "space-between",
+  },
+  hudHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  hudTitle: { color: "#38bdf8", fontSize: 10, fontWeight: "800", letterSpacing: 0.8 },
+  hudBadge: { color: "#10b981", fontSize: 9, fontWeight: "800", backgroundColor: "#064e3b", paddingHorizontal: 5, paddingVertical: 2, borderRadius: 3 },
+  hudReticle: { alignSelf: "center", width: 50, height: 50, justifyContent: "center", alignItems: "center" },
+  hudCrossHoriz: { position: "absolute", width: 34, height: 1.5, backgroundColor: "#38bdf8", opacity: 0.8 },
+  hudCrossVert: { position: "absolute", width: 1.5, height: 34, backgroundColor: "#38bdf8", opacity: 0.8 },
+  hudBox: { width: 44, height: 44, borderWidth: 1, borderColor: "#38bdf8", opacity: 0.5, borderStyle: "dashed" },
+  hudFooter: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  hudText: { color: "#6b7280", fontSize: 9, fontWeight: "600" },
+  hudTarget: { color: "#fbbf24", fontSize: 9, fontWeight: "700" },
   videoPlaceholder: { color: "#6b7280", fontSize: 12 },
   padGrid: { gap: 8, marginTop: 12 },
   padRow: { flexDirection: "row", gap: 8 },

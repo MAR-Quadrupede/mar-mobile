@@ -18,6 +18,7 @@ type Props = {
   onSelectPreset: (id: ServerProfileId) => Promise<void>;
   onSelectCustom: (profile: ServerProfile) => Promise<void>;
   onLogin: (username: string, password: string) => Promise<void>;
+  onSkipLogin: () => void;
 };
 
 export function LoginScreen({
@@ -28,6 +29,7 @@ export function LoginScreen({
   onSelectPreset,
   onSelectCustom,
   onLogin,
+  onSkipLogin,
 }: Props) {
   const [username, setUsername] = useState("admin");
   const [password, setPassword] = useState("");
@@ -53,8 +55,20 @@ export function LoginScreen({
         Core: {isRustCore ? "Rust Native (UniFFI)" : "TS Fallback"} · EAS OTA Ready
       </Text>
 
+      {/* Quick Mock/Skip Button */}
+      <TouchableOpacity style={styles.mockSkipBtn} onPress={onSkipLogin} activeOpacity={0.8}>
+        <View style={styles.mockBadgeRow}>
+          <Text style={styles.mockBadge}>MODALITÀ SIMULATA</Text>
+          <Text style={styles.mockActionHint}>Accesso Istantaneo →</Text>
+        </View>
+        <Text style={styles.mockSkipBtnTitle}>⚡ SALTA LOGIN & SIMULA ROVER</Text>
+        <Text style={styles.mockSkipBtnDesc}>
+          Prova subito Cockpit, D-Pad cinetico, radar LiDAR a 360°, andature STAND/TROT e E-STOP
+        </Text>
+      </TouchableOpacity>
+
       <View style={styles.card}>
-        <Text style={styles.sectionLabel}>PROFILO CONNESSIONE</Text>
+        <Text style={styles.sectionLabel}>PROFILO CONNESSIONE REALE</Text>
         <View style={styles.presetRow}>
           {(Object.keys(DEFAULT_SERVER_PROFILES) as ServerProfileId[]).map((id) => {
             const active = profile.id === id;
@@ -118,7 +132,7 @@ export function LoginScreen({
           {loading ? (
             <ActivityIndicator color="#090d16" />
           ) : (
-            <Text style={styles.loginBtnText}>ACCEDI AL ROVER</Text>
+            <Text style={styles.loginBtnText}>CONNETTI AL ROVER REALE</Text>
           )}
         </TouchableOpacity>
       </View>
@@ -131,10 +145,33 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     backgroundColor: "#090d16",
     justifyContent: "center",
-    padding: 20,
+    padding: 16,
+    gap: 14,
   },
   brand: { color: "#f9fafb", fontSize: 22, fontWeight: "800", textAlign: "center", letterSpacing: 2 },
-  subtitle: { color: "#34d399", fontSize: 11, textAlign: "center", marginTop: 4, marginBottom: 24 },
+  subtitle: { color: "#34d399", fontSize: 11, textAlign: "center", marginTop: -6, marginBottom: 8 },
+  mockSkipBtn: {
+    backgroundColor: "rgba(16, 185, 129, 0.12)",
+    borderWidth: 1.5,
+    borderColor: "#10b981",
+    borderRadius: 14,
+    padding: 14,
+    gap: 4,
+  },
+  mockBadgeRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  mockBadge: {
+    backgroundColor: "#10b981",
+    color: "#090d16",
+    fontSize: 9,
+    fontWeight: "800",
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 4,
+    letterSpacing: 0.5,
+  },
+  mockActionHint: { color: "#34d399", fontSize: 11, fontWeight: "700" },
+  mockSkipBtnTitle: { color: "#ecfdf5", fontSize: 15, fontWeight: "800", marginTop: 2 },
+  mockSkipBtnDesc: { color: "#9ca3af", fontSize: 11, lineHeight: 15 },
   card: {
     backgroundColor: "#111827",
     borderRadius: 14,
@@ -169,10 +206,10 @@ const styles = StyleSheet.create({
   errorText: { color: "#f87171", fontSize: 12 },
   loginBtn: {
     marginTop: 8,
-    backgroundColor: "#10b981",
+    backgroundColor: "#2563eb",
     borderRadius: 10,
     paddingVertical: 13,
     alignItems: "center",
   },
-  loginBtnText: { color: "#090d16", fontWeight: "800", fontSize: 14, letterSpacing: 1 },
+  loginBtnText: { color: "#ffffff", fontWeight: "800", fontSize: 13, letterSpacing: 0.8 },
 });

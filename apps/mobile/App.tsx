@@ -39,6 +39,7 @@ export default function App() {
             onSelectPreset={core.selectPresetProfile}
             onSelectCustom={core.selectProfile}
             onLogin={core.login}
+            onSkipLogin={core.loginMock}
           />
         ) : (
           <View style={styles.root}>
