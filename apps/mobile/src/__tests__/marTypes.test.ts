@@ -14,9 +14,11 @@ describe("M.A.R. Mobile Core Types & Profiles", () => {
     expect(SECTOR_ORDER[4]).toBe("Retro");
   });
 
-  test("configures production and tailscale endpoints matching dashboard", () => {
+  test("configures production, tailscale and groundstation endpoints matching dashboard", () => {
     expect(DEFAULT_SERVER_PROFILES.production.apiBaseUrl).toBe("https://mar-dashboard.gianlucamorello.it");
     expect(DEFAULT_SERVER_PROFILES.production.gatewayWsUrl).toBe("wss://mar-gateway.gianlucamorello.it");
     expect(DEFAULT_SERVER_PROFILES.tailscale.gatewayWsUrl).toContain(":30765");
+    expect(DEFAULT_SERVER_PROFILES.groundstation.gatewayWsUrl).toBe("ws://192.168.42.1:8765");
+    expect(DEFAULT_SERVER_PROFILES.groundstation.apiBaseUrl).toBe("http://192.168.42.1:8000");
   });
 });

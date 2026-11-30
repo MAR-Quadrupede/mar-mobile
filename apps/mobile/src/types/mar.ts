@@ -13,7 +13,7 @@ export const SECTOR_ORDER = [
 
 export type SectorName = (typeof SECTOR_ORDER)[number];
 
-export type ServerProfileId = "production" | "tailscale" | "custom";
+export type ServerProfileId = "production" | "tailscale" | "groundstation" | "custom";
 
 export type ServerProfile = {
   id: ServerProfileId;
@@ -37,6 +37,13 @@ export const DEFAULT_SERVER_PROFILES: Record<ServerProfileId, ServerProfile> = {
     apiBaseUrl: "http://100.72.15.72:3000",
     gatewayWsUrl: "ws://100.72.15.72:30765",
     visionBaseUrl: "http://100.72.15.72:30080",
+  },
+  groundstation: {
+    id: "groundstation",
+    label: "Ground Station Field AP (192.168.42.1)",
+    apiBaseUrl: "http://192.168.42.1:8000",
+    gatewayWsUrl: "ws://192.168.42.1:8765",
+    visionBaseUrl: "http://192.168.42.1:8080",
   },
   custom: {
     id: "custom",
