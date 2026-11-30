@@ -38,6 +38,15 @@ mar-mobile/
 
 ---
 
+## Profili di Connessione Supportati
+
+L'app include profili di connessione preconfigurati selezionabili in fase di login o dalle impostazioni:
+- **Ground Station Field AP**: `http://192.168.42.1:8000` e `ws://192.168.42.1:8765` (connessione da campo diretta al Wi-Fi autonomo generato dal Raspberry Pi DietPi di [`mar-ground-station`](https://github.com/MAR-Quadrupede/mar-ground-station), con LoRa 868 MHz come Main Link).
+- **Tailscale / LAN Direct**: `http://100.72.15.72:3000` e `ws://100.72.15.72:30765`.
+- **Cloudflare Zero-Trust Ingress**: `https://mar-dashboard.gianlucamorello.it` e `wss://mar-gateway.gianlucamorello.it`.
+
+---
+
 ## Sviluppo & Test
 
 ### Test Unitari Rust
