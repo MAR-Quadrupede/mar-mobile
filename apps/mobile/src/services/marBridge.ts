@@ -6,14 +6,13 @@ import {
   subscribeVideoFrame,
   type LiveLinkState,
 } from "mar-core-native";
-import {
-  riskColor,
-  type AuthUser,
-  type ControlLockState,
-  type CoreSnapshot,
-  type FusionState,
-  type RiskLevel,
-  type SystemSettings,
+import type {
+  ActiveTransport,
+  AuthUser,
+  ControlLockState,
+  CoreSnapshot,
+  RiskLevel,
+  TransportMode,
 } from "@/types/mar";
 
 export type BridgeSession = {
@@ -23,6 +22,10 @@ export type BridgeSession = {
 
 const EMPTY_FALLBACK_SNAPSHOT: CoreSnapshot = {
   link: "offline",
+  activeTransport: "DISCONNECTED",
+  transportMode: "AUTO",
+  rfMetrics: null,
+  ipMetrics: null,
   telemetry: {
     batteryPercent: 0,
     batteryVoltage: 0,
@@ -49,7 +52,7 @@ const EMPTY_FALLBACK_SNAPSHOT: CoreSnapshot = {
     },
     currentDecision: {
       command: "—",
-      justification: "Connessione telemetria in corso",
+      justification: "Connessione Ground Station in corso",
       riskLevel: "LOW",
     },
     recentThoughts: [],
@@ -61,12 +64,144 @@ const EMPTY_FALLBACK_SNAPSHOT: CoreSnapshot = {
   lastTopicAt: 0,
 };
 
+function voltageToPercent(v: number): number {
+  return Math.max(0, Math.min(100, Math.round(((v - 12.8) / 4.0) * 100)));
+}
+
+export function applyGroundStationPacket(
+  snap: CoreSnapshot,
+  topic: string,
+  packet: any
+): CoreSnapshot {
+  const next: CoreSnapshot = {
+    ...snap,
+    telemetry: { ...snap.telemetry },
+    thought: {
+      ...snap.thought,
+      currentDecision: { ...snap.thought.currentDecision },
+      recentThoughts: [...snap.thought.recentThoughts],
+    },
+  };
+  next.lastTopicAt = Date.now();
+  const data = packet?.data ?? packet?.payload ?? packet;
+
+  if (topic === "mar/groundstation/status" || topic === "mar/groundstation/telemetry") {
+    if (data?.active_transport) {
+      next.activeTransport = String(data.active_transport).toUpperCase() as ActiveTransport;
+    }
+    if (data?.transport_mode) {
+      next.transportMode = String(data.transport_mode).toUpperCase() as TransportMode;
+    }
+    const rf = data?.rf_metrics ?? data?.rf;
+    if (rf && typeof rf === "object") {
+      next.rfMetrics = {
+        rssiDbm: rf.rssi_dbm ?? null,
+        snrDb: rf.snr_db ?? null,
+        txCount: Number(rf.tx_count ?? 0),
+        rxCount: Number(rf.rx_count ?? 0),
+        linkAlive: Boolean(rf.link_alive),
+        backend: rf.backend ?? null,
+      };
+    }
+    const ip = data?.ip_metrics ?? data?.ip;
+    if (ip && typeof ip === "object") {
+      next.ipMetrics = {
+        connected: Boolean(ip.connected),
+        endpoint: ip.endpoint ?? null,
+        latencyMs: ip.latency_ms ?? null,
+      };
+    }
+
+    const rover = data?.rover ?? data?.telemetry?.rover ?? data?.telemetry;
+    if (rover && typeof rover === "object") {
+      if (rover.imu) {
+        if (rover.imu.roll != null) next.telemetry.rollDegrees = Number(rover.imu.roll);
+        if (rover.imu.pitch != null) next.telemetry.pitchDegrees = Number(rover.imu.pitch);
+      }
+      if (rover.lidar) {
+        if (rover.lidar.front_distance_m != null) {
+          next.telemetry.frontDistanceMeters = Number(rover.lidar.front_distance_m);
+        } else if (rover.lidar.front_distance_cm != null) {
+          next.telemetry.frontDistanceMeters = Number(rover.lidar.front_distance_cm) / 100;
+        }
+      }
+      if (rover.ultrasonic?.distance_cm != null) {
+        const cm = Number(rover.ultrasonic.distance_cm);
+        next.telemetry.ultrasonicMeters = cm >= 390 || cm <= 0 ? 0 : cm / 100;
+      }
+      if (rover.battery?.voltage != null && Number(rover.battery.voltage) > 0) {
+        const v = Number(rover.battery.voltage);
+        next.telemetry.batteryVoltage = v;
+        next.telemetry.batteryPercent = voltageToPercent(v);
+      }
+      if (rover.fsm?.state) {
+        const state = String(rover.fsm.state);
+        const reason = String(rover.fsm.reason || "");
+        const prevState = next.telemetry.fsmState;
+        next.telemetry.fsmState = state;
+        next.thought.currentDecision.command = state;
+        if (reason) next.thought.currentDecision.justification = reason;
+
+        if (state !== prevState || reason) {
+          next.thought.recentThoughts = [
+            {
+              id: `gs-${Date.now()}`,
+              timestamp: new Date().toTimeString().split(" ")[0],
+              stage: "ACTION_DECISION",
+              targetObject: state,
+              confidence: 1,
+              distanceMeters: next.telemetry.frontDistanceMeters,
+              azimuthDeg: 0,
+              reasoning: reason || `FSM: ${state}`,
+              chosenAction: state,
+            },
+            ...next.thought.recentThoughts,
+          ].slice(0, 12);
+        }
+      }
+      next.telemetry.connectivity = "online";
+      next.telemetry.updatedAt = new Date().toISOString();
+    }
+    return next;
+  }
+
+  if (topic === "mar/fsm/state") {
+    next.telemetry.fsmState = data?.state || "IDLE";
+    next.telemetry.frontDistanceMeters = data?.lidar_front_m
+      ? Number(data.lidar_front_m)
+      : next.telemetry.frontDistanceMeters;
+    next.thought.currentDecision.command = data?.active_command || "—";
+    next.thought.currentDecision.justification = data?.reason || "";
+    next.thought.currentDecision.riskLevel = (data?.risk_level || "LOW") as RiskLevel;
+    if (data?.fusion) next.fusion = data.fusion;
+  } else if (topic === "mar/lidar/scan") {
+    if (Array.isArray(data?.points)) {
+      next.lidarPointsCloud = data.points.slice(0, 180);
+    }
+    next.telemetry.frontDistanceMeters = Number(
+      data?.front_distance_m ?? next.telemetry.frontDistanceMeters
+    );
+    next.telemetry.lidarPoints = Number(data?.point_count ?? next.telemetry.lidarPoints);
+  } else if (topic === "mar/ultrasonic/range") {
+    if (data?.batt) {
+      next.telemetry.batteryVoltage = Number(data.batt);
+      next.telemetry.batteryPercent = voltageToPercent(Number(data.batt));
+    }
+    if (data?.us_cm) next.telemetry.ultrasonicMeters = Number(data.us_cm) / 100;
+  } else if (topic === "mar/imu/telemetry") {
+    if (data?.roll != null) next.telemetry.rollDegrees = Number(data.roll);
+    if (data?.pitch != null) next.telemetry.pitchDegrees = Number(data.pitch);
+  }
+  return next;
+}
+
 class MarBridgeService {
-  private apiBaseUrl = "https://mar-dashboard.gianlucamorello.it";
+  private apiBaseUrl = "http://192.168.42.1:8000";
   private wsFallback: WebSocket | null = null;
-  private fallbackPingTimer: any = null;
+  private fallbackHbTimer: any = null;
+  private fallbackReconnectTimer: any = null;
+  private fallbackDisposed = false;
   private fallbackVideoTimers: { left?: any; right?: any } = {};
-  private lockHbTimer: any = null;
   private fallbackSnapshot: CoreSnapshot = JSON.parse(JSON.stringify(EMPTY_FALLBACK_SNAPSHOT));
 
   private snapshotListeners = new Set<(snapshot: CoreSnapshot) => void>();
@@ -85,90 +220,70 @@ class MarBridgeService {
     }
   }
 
+  async checkGroundStationHealth(): Promise<{ ok: boolean; wsUrl?: string }> {
+    try {
+      const controller = new AbortController();
+      const t = setTimeout(() => controller.abort(), 3500);
+      const res = await fetch(`${this.apiBaseUrl}/health`, { signal: controller.signal });
+      clearTimeout(t);
+      if (!res.ok) return { ok: false };
+      const json = await res.json().catch(() => ({}));
+      return { ok: true, wsUrl: json.ws_url || json.wsUrl };
+    } catch {
+      return { ok: false };
+    }
+  }
+
+  async fetchGroundStationStatus(): Promise<void> {
+    try {
+      const res = await fetch(`${this.apiBaseUrl}/api/status`);
+      if (!res.ok) return;
+      const json = await res.json();
+      this.fallbackSnapshot = applyGroundStationPacket(
+        this.fallbackSnapshot,
+        "mar/groundstation/status",
+        { data: json }
+      );
+      for (const l of this.snapshotListeners) l(this.fallbackSnapshot);
+    } catch {
+      // ignore
+    }
+  }
+
   async login(username: string, password: string): Promise<BridgeSession> {
     const native = getMarCoreNative();
-    if (native) {
-      return native.login(username, password);
-    }
+    if (native) return native.login(username, password);
     const res = await fetch(`${this.apiBaseUrl}/api/auth/login`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ username, password }),
     });
-    if (!res.ok) {
-      const json = await res.json().catch(() => ({}));
-      throw new Error(json.message || `Login failed (${res.status})`);
-    }
+    if (!res.ok) throw new Error(`Login failed (${res.status})`);
     return res.json();
   }
 
   async getControlLock(token: string): Promise<ControlLockState> {
     const native = getMarCoreNative();
     if (native) return native.getControlLock(token);
-
-    const res = await fetch(`${this.apiBaseUrl}/api/control-lock`, {
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    if (!res.ok) throw new Error(`Control lock fetch failed (${res.status})`);
-    return res.json();
+    return {
+      isHeld: true,
+      holderUserId: "gs-operator",
+      holderUsername: "groundstation",
+      expiresInSeconds: 3600,
+      isHeldByCaller: true,
+    };
   }
 
   async acquireControlLock(token: string, force: boolean): Promise<ControlLockState> {
     const native = getMarCoreNative();
     if (native) return native.acquireControlLock(token, force);
-
-    const res = await fetch(`${this.apiBaseUrl}/api/control-lock`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ force }),
-    });
-    if (!res.ok) {
-      const json = await res.json().catch(() => ({}));
-      throw new Error(json.message || `Acquire lock failed (${res.status})`);
-    }
-    const data = await res.json();
-    this.startFallbackHeartbeat(token);
-    return data.state ?? data;
+    return this.getControlLock(token);
   }
 
   async releaseControlLock(token: string, force: boolean): Promise<boolean> {
     const native = getMarCoreNative();
     if (native) return native.releaseControlLock(token, force);
-
-    this.stopFallbackHeartbeat();
-    const res = await fetch(`${this.apiBaseUrl}/api/control-lock`, {
-      method: "DELETE",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ force }),
-    });
-    return res.ok;
-  }
-
-  async getSettings(token: string): Promise<SystemSettings> {
-    const res = await fetch(`${this.apiBaseUrl}/api/settings`, {
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    if (!res.ok) throw new Error(`Settings failed (${res.status})`);
-    return res.json();
-  }
-
-  async updateSettings(token: string, data: Partial<SystemSettings>): Promise<SystemSettings> {
-    const res = await fetch(`${this.apiBaseUrl}/api/settings`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify(data),
-    });
-    if (!res.ok) throw new Error(`Settings update failed (${res.status})`);
-    return res.json();
+    return true;
   }
 
   async connectGateway(wsUrl: string): Promise<void> {
@@ -179,7 +294,13 @@ class MarBridgeService {
     }
 
     this.disconnectGateway();
-    this.notifyLink("connecting");
+    this.fallbackDisposed = false;
+    this.openFallbackWs(wsUrl, 0);
+  }
+
+  private openFallbackWs(wsUrl: string, attempt: number) {
+    if (this.fallbackDisposed) return;
+    this.notifyLink(attempt === 0 ? "connecting" : "reconnecting");
 
     try {
       const ws = new WebSocket(wsUrl);
@@ -188,33 +309,53 @@ class MarBridgeService {
       ws.onopen = () => {
         this.notifyLink("live");
         try {
-          ws.send(JSON.stringify({ type: "PING" }));
+          ws.send(JSON.stringify({ type: "HEARTBEAT" }));
         } catch {}
 
-        this.fallbackPingTimer = setInterval(() => {
+        // CommanderWatchdog requires HEARTBEAT every ~500ms (1.5s timeout)
+        if (this.fallbackHbTimer) clearInterval(this.fallbackHbTimer);
+        this.fallbackHbTimer = setInterval(() => {
           if (ws.readyState === WebSocket.OPEN) {
-            ws.send(JSON.stringify({ type: "PING" }));
+            ws.send(JSON.stringify({ type: "HEARTBEAT" }));
           }
-        }, 15000);
+        }, 500);
       };
 
       ws.onmessage = (ev) => {
         try {
           const packet = JSON.parse(String(ev.data));
+          if (packet?.type === "PONG") {
+            this.notifyLink("live");
+            return;
+          }
           const topic = packet?.topic;
           if (topic && topic !== "mar/gateway/hello" && topic !== "mar/gateway/pong") {
-            this.handleFallbackTopic(topic, packet.payload);
+            this.fallbackSnapshot = applyGroundStationPacket(this.fallbackSnapshot, topic, packet);
+            for (const l of this.snapshotListeners) l(this.fallbackSnapshot);
           }
         } catch {}
       };
 
       ws.onclose = () => {
+        if (this.fallbackHbTimer) {
+          clearInterval(this.fallbackHbTimer);
+          this.fallbackHbTimer = null;
+        }
+        if (this.fallbackDisposed) {
+          this.notifyLink("offline");
+          return;
+        }
         this.notifyLink("reconnecting");
-        if (this.fallbackPingTimer) clearInterval(this.fallbackPingTimer);
+        const delay = Math.min(8000, 600 * 2 ** Math.min(attempt + 1, 4));
+        this.fallbackReconnectTimer = setTimeout(() => {
+          this.openFallbackWs(wsUrl, attempt + 1);
+        }, delay);
       };
 
       ws.onerror = () => {
-        this.notifyLink("offline");
+        try {
+          ws.close();
+        } catch {}
       };
     } catch {
       this.notifyLink("offline");
@@ -222,14 +363,19 @@ class MarBridgeService {
   }
 
   async disconnectGateway(): Promise<void> {
+    this.fallbackDisposed = true;
     const native = getMarCoreNative();
     if (native) {
       await native.disconnectGateway();
       return;
     }
-    if (this.fallbackPingTimer) {
-      clearInterval(this.fallbackPingTimer);
-      this.fallbackPingTimer = null;
+    if (this.fallbackReconnectTimer) {
+      clearTimeout(this.fallbackReconnectTimer);
+      this.fallbackReconnectTimer = null;
+    }
+    if (this.fallbackHbTimer) {
+      clearInterval(this.fallbackHbTimer);
+      this.fallbackHbTimer = null;
     }
     if (this.wsFallback) {
       this.wsFallback.close();
@@ -245,7 +391,8 @@ class MarBridgeService {
     }
     const raw = command.replace(/^CMD:/i, "").trim();
     const [cmd, paramFromCmd] = raw.split(",", 2);
-    const param = paramFromCmd ?? (speed !== undefined ? String(speed) : "");
+    const cleanCmd = cmd.toUpperCase();
+    const param = paramFromCmd ?? (speed !== undefined ? String(speed) : "50");
 
     let wsSent = false;
     if (this.wsFallback && this.wsFallback.readyState === WebSocket.OPEN) {
@@ -253,23 +400,18 @@ class MarBridgeService {
         JSON.stringify({
           type: "MOTION_CMD",
           data: {
-            cmd: cmd.toUpperCase(),
+            cmd: cleanCmd,
             param,
-            reason: "MOBILE_MANUAL",
-            state: "MANUAL",
           },
         })
       );
       wsSent = true;
-    }
-    if (token) {
-      fetch(`${this.apiBaseUrl}/api/rover/command`, {
+    } else {
+      // Fallback to Ground Station REST POST /api/command
+      fetch(`${this.apiBaseUrl}/api/command`, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ command, speed }),
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ cmd: cleanCmd, param }),
       }).catch(() => {});
     }
     return wsSent;
@@ -278,11 +420,38 @@ class MarBridgeService {
   async sendEstop(): Promise<boolean> {
     const native = getMarCoreNative();
     if (native) return native.sendEstop();
+
+    let wsSent = false;
     if (this.wsFallback && this.wsFallback.readyState === WebSocket.OPEN) {
-      this.wsFallback.send(JSON.stringify({ type: "ESTOP" }));
-      return true;
+      this.wsFallback.send(JSON.stringify({ type: "ESTOP", reason: "MOBILE_OPERATOR" }));
+      wsSent = true;
     }
-    return false;
+    // Redundant REST POST /api/estop
+    fetch(`${this.apiBaseUrl}/api/estop`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ reason: "MOBILE_OPERATOR" }),
+    }).catch(() => {});
+    return wsSent;
+  }
+
+  async setTransportMode(mode: TransportMode): Promise<boolean> {
+    const native = getMarCoreNative();
+    if (native) return native.setTransportMode(mode);
+
+    let wsSent = false;
+    if (this.wsFallback && this.wsFallback.readyState === WebSocket.OPEN) {
+      this.wsFallback.send(JSON.stringify({ type: "SET_TRANSPORT", mode }));
+      wsSent = true;
+    }
+    fetch(`${this.apiBaseUrl}/api/transport`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mode }),
+    }).catch(() => {});
+    this.fallbackSnapshot = { ...this.fallbackSnapshot, transportMode: mode };
+    for (const l of this.snapshotListeners) l(this.fallbackSnapshot);
+    return wsSent;
   }
 
   async startVideoStream(side: "left" | "right", streamUrl: string): Promise<void> {
@@ -292,9 +461,11 @@ class MarBridgeService {
       return;
     }
 
-    // In Expo Go without Rust native MJPEG decoder, fallback to snapshot polling
     this.stopVideoStream(side);
-    const snapshotUrl = streamUrl.replace(/\/stream_([a-z]+)\.mjpg/, "/snapshot_$1.jpg");
+    const snapshotUrl = streamUrl
+      .replace(/\/stream\/(left|right)$/, "/snapshot_$1.jpg")
+      .replace(/\/stream_([a-z]+)\.mjpg$/, "/snapshot_$1.jpg");
+
     this.fallbackVideoTimers[side] = setInterval(async () => {
       try {
         const res = await fetch(`${snapshotUrl}?t=${Date.now()}`);
@@ -358,64 +529,12 @@ class MarBridgeService {
   }
 
   private notifyLink(state: LiveLinkState) {
-    this.fallbackSnapshot.link = state;
+    this.fallbackSnapshot = { ...this.fallbackSnapshot, link: state };
     for (const l of this.linkListeners) l(state);
   }
 
   private notifyVideo(side: "left" | "right", b64: string) {
     for (const l of this.videoListeners) l(side, b64);
-  }
-
-  private handleFallbackTopic(topic: string, payload: any) {
-    const snap = this.fallbackSnapshot;
-    snap.lastTopicAt = Date.now();
-
-    if (topic === "mar/fsm/state") {
-      snap.telemetry.fsmState = payload?.state || "IDLE";
-      snap.telemetry.frontDistanceMeters = payload?.lidar_front_m ? Number(payload.lidar_front_m) : snap.telemetry.frontDistanceMeters;
-      snap.thought.currentDecision.command = payload?.active_command || "—";
-      snap.thought.currentDecision.justification = payload?.reason || "";
-      snap.thought.currentDecision.riskLevel = (payload?.risk_level || "LOW") as RiskLevel;
-      if (payload?.fusion) snap.fusion = payload.fusion;
-    } else if (topic === "mar/lidar/scan") {
-      if (Array.isArray(payload?.points)) {
-        snap.lidarPointsCloud = payload.points.slice(0, 180);
-      }
-      snap.telemetry.frontDistanceMeters = Number(payload?.front_distance_m ?? snap.telemetry.frontDistanceMeters);
-      snap.telemetry.lidarPoints = Number(payload?.point_count ?? snap.telemetry.lidarPoints);
-    } else if (topic === "mar/ultrasonic/range") {
-      if (payload?.batt) {
-        snap.telemetry.batteryVoltage = Number(payload.batt);
-        snap.telemetry.batteryPercent = Math.max(0, Math.min(100, Math.round(((Number(payload.batt) - 12.8) / 4.0) * 100)));
-      }
-      if (payload?.us_cm) snap.telemetry.ultrasonicMeters = Number(payload.us_cm) / 100;
-    } else if (topic === "mar/imu/telemetry") {
-      if (payload?.roll) snap.telemetry.rollDegrees = Number(payload.roll);
-      if (payload?.pitch) snap.telemetry.pitchDegrees = Number(payload.pitch);
-    }
-
-    for (const l of this.snapshotListeners) l({ ...snap });
-  }
-
-  private startFallbackHeartbeat(token: string) {
-    this.stopFallbackHeartbeat();
-    this.lockHbTimer = setInterval(() => {
-      fetch(`${this.apiBaseUrl}/api/control-lock`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ action: "heartbeat" }),
-      }).catch(() => {});
-    }, 10000);
-  }
-
-  private stopFallbackHeartbeat() {
-    if (this.lockHbTimer) {
-      clearInterval(this.lockHbTimer);
-      this.lockHbTimer = null;
-    }
   }
 }
 

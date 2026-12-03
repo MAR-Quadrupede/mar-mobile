@@ -94,6 +94,10 @@ class MarCoreNativeModule : Module() {
       ensureEngine().sendEstop()
     }
 
+    AsyncFunction("setTransportMode") { mode: String ->
+      ensureEngine().setTransportMode(mode)
+    }
+
     AsyncFunction("startVideoStream") { side: String, streamUrl: String ->
       ensureEngine().startVideoStream(side, streamUrl, listener)
     }

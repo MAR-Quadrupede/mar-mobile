@@ -69,6 +69,25 @@ impl RiskLevel {
     }
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct RfMetrics {
+    pub rssi_dbm: Option<f64>,
+    pub snr_db: Option<f64>,
+    pub tx_count: u64,
+    pub rx_count: u64,
+    pub link_alive: bool,
+    pub backend: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct IpMetrics {
+    pub connected: bool,
+    pub endpoint: Option<String>,
+    pub latency_ms: Option<f64>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, uniffi::Record)]
 pub struct AuthUser {
     pub id: String,
@@ -202,7 +221,7 @@ impl Default for RoverLineOfThought {
             },
             current_decision: CurrentDecision {
                 command: "—".to_string(),
-                justification: "Connessione telemetria in corso".to_string(),
+                justification: "Connessione Ground Station in corso".to_string(),
                 risk_level: RiskLevel::Low,
             },
             recent_thoughts: Vec::new(),
@@ -259,6 +278,10 @@ pub struct FusionState {
 #[serde(rename_all = "camelCase")]
 pub struct CoreSnapshot {
     pub link: String,
+    pub active_transport: String,
+    pub transport_mode: String,
+    pub rf_metrics: Option<RfMetrics>,
+    pub ip_metrics: Option<IpMetrics>,
     pub telemetry: RoverTelemetry,
     pub thought: RoverLineOfThought,
     pub vision_fps: Option<VisionFps>,

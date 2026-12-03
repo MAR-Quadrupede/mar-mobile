@@ -2,25 +2,34 @@ import React from "react";
 import { View, Text, TouchableOpacity, ScrollView, StyleSheet, ActivityIndicator } from "react-native";
 import { X } from "lucide-react-native";
 import { useOtaUpdates } from "@/hooks/useOtaUpdates";
-import type { AuthUser, ServerProfile } from "@/types/mar";
+import type { CoreSnapshot, ServerProfile, TransportMode } from "@/types/mar";
 
 type Props = {
-  user: AuthUser | null;
   profile: ServerProfile;
+  snapshot: CoreSnapshot;
   isRustCore: boolean;
   isMockMode: boolean;
+  onSetTransportMode: (mode: TransportMode) => Promise<void>;
   onLogout: () => Promise<void>;
   onClose: () => void;
 };
 
-export function SettingsModal({ user, profile, isRustCore, isMockMode, onLogout, onClose }: Props) {
+export function SettingsModal({
+  profile,
+  snapshot,
+  isRustCore,
+  isMockMode,
+  onSetTransportMode,
+  onLogout,
+  onClose,
+}: Props) {
   const { status, checkAndApplyOta } = useOtaUpdates();
 
   return (
     <View style={styles.backdrop}>
       <View style={styles.modal}>
         <View style={styles.header}>
-          <Text style={styles.headerTitle}>Impostazioni</Text>
+          <Text style={styles.headerTitle}>Impostazioni Ground Station</Text>
           <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
             <X size={16} color="#A1A1AA" />
           </TouchableOpacity>
@@ -29,22 +38,48 @@ export function SettingsModal({ user, profile, isRustCore, isMockMode, onLogout,
         <ScrollView contentContainerStyle={styles.scroll}>
           <View style={styles.rowCards}>
             <View style={styles.card}>
-              <Text style={styles.sectionTitle}>Sessione</Text>
+              <Text style={styles.sectionTitle}>Trasporto Rover</Text>
               <Text style={styles.rowText}>
-                @{user?.username} ({isMockMode ? "Demo" : user?.isAdmin ? "Admin" : "Operatore"})
+                Attivo: {snapshot.activeTransport} ({isMockMode ? "Demo" : profile.label})
               </Text>
-              <Text style={styles.subText}>
-                {isRustCore ? "Rust Native (mar-core)" : "Expo JS Fallback"}
+              <View style={styles.segRow}>
+                {(
+                  [
+                    { id: "AUTO", label: "Auto" },
+                    { id: "FORCE_LORA", label: "LoRa" },
+                    { id: "FORCE_IP", label: "IP" },
+                  ] as const
+                ).map((opt) => {
+                  const active = snapshot.transportMode === opt.id;
+                  return (
+                    <TouchableOpacity
+                      key={opt.id}
+                      style={[styles.segBtn, active && styles.segActive]}
+                      onPress={() => onSetTransportMode(opt.id)}
+                    >
+                      <Text style={[styles.segText, active && styles.segTextActive]}>
+                        {opt.label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+              <Text style={styles.subText} numberOfLines={1}>
+                WS: {profile.gatewayWsUrl}
               </Text>
-              <Text style={styles.subText} numberOfLines={1}>{profile.apiBaseUrl}</Text>
-              <Text style={styles.subText} numberOfLines={1}>{profile.gatewayWsUrl}</Text>
+              <Text style={styles.subText} numberOfLines={1}>
+                REST: {profile.apiBaseUrl}
+              </Text>
             </View>
 
             <View style={styles.card}>
               <Text style={styles.sectionTitle}>Aggiornamenti OTA</Text>
-              <Text style={styles.rowText}>Canale: {status.channel}</Text>
-              <Text style={styles.subText}>Runtime: {status.runtimeVersion}</Text>
-              <Text style={styles.subText} numberOfLines={1}>ID: {status.updateId}</Text>
+              <Text style={styles.rowText}>
+                {isRustCore ? "Rust Native (mar-core)" : "Expo JS Fallback"}
+              </Text>
+              <Text style={styles.subText}>
+                Canale: {status.channel} · Runtime: {status.runtimeVersion}
+              </Text>
               {status.lastError && <Text style={styles.errorText}>{status.lastError}</Text>}
 
               <TouchableOpacity
@@ -85,7 +120,7 @@ const styles = StyleSheet.create({
   },
   modal: {
     width: "100%",
-    maxWidth: 580,
+    maxWidth: 600,
     maxHeight: "90%",
     backgroundColor: "#14161A",
     borderRadius: 12,
@@ -111,14 +146,26 @@ const styles = StyleSheet.create({
     backgroundColor: "#0B0C0E",
     borderRadius: 8,
     padding: 12,
-    gap: 5,
+    gap: 6,
   },
-  sectionTitle: { color: "#71717A", fontSize: 11, fontWeight: "600", marginBottom: 2 },
+  sectionTitle: { color: "#71717A", fontSize: 11, fontWeight: "600" },
   rowText: { color: "#F4F4F5", fontSize: 12, fontWeight: "600" },
-  subText: { color: "#71717A", fontSize: 11 },
-  errorText: { color: "#EF4444", fontSize: 11, marginTop: 2 },
+  subText: { color: "#71717A", fontSize: 10 },
+  segRow: {
+    flexDirection: "row",
+    backgroundColor: "#14161A",
+    borderRadius: 7,
+    padding: 2,
+    gap: 2,
+    marginVertical: 2,
+  },
+  segBtn: { flex: 1, paddingVertical: 5, borderRadius: 5, alignItems: "center" },
+  segActive: { backgroundColor: "#F4F4F5" },
+  segText: { color: "#A1A1AA", fontSize: 10, fontWeight: "600" },
+  segTextActive: { color: "#0B0C0E", fontWeight: "700" },
+  errorText: { color: "#EF4444", fontSize: 10 },
   otaBtn: {
-    marginTop: 6,
+    marginTop: 4,
     backgroundColor: "#F4F4F5",
     borderRadius: 7,
     paddingVertical: 8,

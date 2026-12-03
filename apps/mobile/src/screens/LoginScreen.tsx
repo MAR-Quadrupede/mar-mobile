@@ -9,7 +9,7 @@ import {
   ScrollView,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Play } from "lucide-react-native";
+import { Play, Radio } from "lucide-react-native";
 import { DEFAULT_SERVER_PROFILES, type ServerProfile, type ServerProfileId } from "@/types/mar";
 
 type Props = {
@@ -19,7 +19,7 @@ type Props = {
   isRustCore: boolean;
   onSelectPreset: (id: ServerProfileId) => Promise<void>;
   onSelectCustom: (profile: ServerProfile) => Promise<void>;
-  onLogin: (username: string, password: string) => Promise<void>;
+  onConnect: () => Promise<void>;
   onSkipLogin: () => void;
 };
 
@@ -30,25 +30,24 @@ export function LoginScreen({
   isRustCore,
   onSelectPreset,
   onSelectCustom,
-  onLogin,
+  onConnect,
   onSkipLogin,
 }: Props) {
   const insets = useSafeAreaInsets();
-  const [username, setUsername] = useState("admin");
-  const [password, setPassword] = useState("");
-  const [customApi, setCustomApi] = useState(profile.apiBaseUrl);
   const [customWs, setCustomWs] = useState(profile.gatewayWsUrl);
+  const [customApi, setCustomApi] = useState(profile.apiBaseUrl);
+  const [customVision, setCustomVision] = useState(profile.visionBaseUrl);
 
-  const handleLogin = async () => {
-    if (!username.trim() || !password) return;
+  const handleConnect = async () => {
     if (profile.id === "custom") {
       await onSelectCustom({
         ...profile,
-        apiBaseUrl: customApi.trim(),
         gatewayWsUrl: customWs.trim(),
+        apiBaseUrl: customApi.trim(),
+        visionBaseUrl: customVision.trim(),
       });
     }
-    await onLogin(username, password).catch(() => {});
+    await onConnect();
   };
 
   return (
@@ -66,10 +65,10 @@ export function LoginScreen({
         <View style={styles.leftCol}>
           <Text style={styles.brand}>M.A.R.</Text>
           <Text style={styles.tagline}>
-            Controller mobile per il quadrupede autonomo M.A.R.
+            Controller mobile verso Ground Station (LoRa 868MHz + IP)
           </Text>
           <Text style={styles.metaText}>
-            {isRustCore ? "Rust Native Core" : "Expo JS"} · EAS OTA
+            {isRustCore ? "Rust Native Core" : "Expo JS"} · Watchdog 500ms · EAS OTA
           </Text>
 
           <TouchableOpacity style={styles.demoBtn} onPress={onSkipLogin} activeOpacity={0.8}>
@@ -78,13 +77,25 @@ export function LoginScreen({
           </TouchableOpacity>
         </View>
 
-        {/* Right: Auth Card */}
+        {/* Right: Ground Station Connection Card */}
         <View style={styles.rightCol}>
           <View style={styles.card}>
-            <Text style={styles.sectionLabel}>Server</Text>
+            <View style={styles.cardHeader}>
+              <Radio size={13} color="#A1A1AA" />
+              <Text style={styles.sectionLabel}>Ground Station (RPi 4)</Text>
+            </View>
+
             <View style={styles.presetRow}>
               {(Object.keys(DEFAULT_SERVER_PROFILES) as ServerProfileId[]).map((id) => {
                 const active = profile.id === id;
+                const label =
+                  id === "field"
+                    ? "Campo"
+                    : id === "lab"
+                      ? "Lab"
+                      : id === "tailscale"
+                        ? "Tailscale"
+                        : "Custom";
                 return (
                   <TouchableOpacity
                     key={id}
@@ -92,63 +103,58 @@ export function LoginScreen({
                     onPress={() => onSelectPreset(id)}
                   >
                     <Text style={[styles.presetText, active && styles.presetTextActive]}>
-                      {id === "production" ? "Cloud" : id === "tailscale" ? "Tailscale" : "Custom"}
+                      {label}
                     </Text>
                   </TouchableOpacity>
                 );
               })}
             </View>
-            <Text style={styles.endpointHint} numberOfLines={1}>
-              {profile.apiBaseUrl}
-            </Text>
+
+            <View style={styles.endpointBox}>
+              <Text style={styles.endpointText} numberOfLines={1}>
+                WS: {profile.gatewayWsUrl}
+              </Text>
+              <Text style={styles.endpointText} numberOfLines={1}>
+                REST: {profile.apiBaseUrl}
+              </Text>
+            </View>
 
             {profile.id === "custom" && (
-              <View style={styles.rowGap}>
+              <View style={styles.customStack}>
                 <TextInput
-                  style={[styles.input, { flex: 1 }]}
-                  value={customApi}
-                  onChangeText={setCustomApi}
-                  placeholder="API URL"
+                  style={styles.input}
+                  value={customWs}
+                  onChangeText={setCustomWs}
+                  placeholder="WS URL (es. ws://192.168.42.1:8765)"
                   placeholderTextColor="#52525B"
                   autoCapitalize="none"
                 />
                 <TextInput
-                  style={[styles.input, { flex: 1 }]}
-                  value={customWs}
-                  onChangeText={setCustomWs}
-                  placeholder="WS URL"
+                  style={styles.input}
+                  value={customApi}
+                  onChangeText={setCustomApi}
+                  placeholder="REST URL (es. http://192.168.42.1:8000)"
+                  placeholderTextColor="#52525B"
+                  autoCapitalize="none"
+                />
+                <TextInput
+                  style={styles.input}
+                  value={customVision}
+                  onChangeText={setCustomVision}
+                  placeholder="Video Rover URL (es. http://100.72.15.72:30080)"
                   placeholderTextColor="#52525B"
                   autoCapitalize="none"
                 />
               </View>
             )}
 
-            <View style={styles.rowGap}>
-              <TextInput
-                style={[styles.input, { flex: 1 }]}
-                value={username}
-                onChangeText={setUsername}
-                placeholder="Username"
-                placeholderTextColor="#52525B"
-                autoCapitalize="none"
-              />
-              <TextInput
-                style={[styles.input, { flex: 1 }]}
-                value={password}
-                onChangeText={setPassword}
-                placeholder="Password"
-                placeholderTextColor="#52525B"
-                secureTextEntry
-              />
-            </View>
-
             {error && <Text style={styles.errorText}>{error}</Text>}
 
-            <TouchableOpacity style={styles.loginBtn} onPress={handleLogin} disabled={loading}>
+            <TouchableOpacity style={styles.connectBtn} onPress={handleConnect} disabled={loading}>
               {loading ? (
                 <ActivityIndicator color="#0B0C0E" />
               ) : (
-                <Text style={styles.loginBtnText}>Accedi</Text>
+                <Text style={styles.connectBtnText}>Connetti alla Ground Station</Text>
               )}
             </TouchableOpacity>
           </View>
@@ -183,13 +189,13 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 8,
-    backgroundColor: "#F4F4F5",
-    paddingVertical: 12,
+    backgroundColor: "#27272A",
+    paddingVertical: 11,
     paddingHorizontal: 16,
     borderRadius: 9,
     alignSelf: "flex-start",
   },
-  demoBtnText: { color: "#0B0C0E", fontSize: 13, fontWeight: "700" },
+  demoBtnText: { color: "#F4F4F5", fontSize: 13, fontWeight: "700" },
   card: {
     backgroundColor: "#14161A",
     borderRadius: 12,
@@ -198,31 +204,38 @@ const styles = StyleSheet.create({
     borderColor: "rgba(255, 255, 255, 0.08)",
     gap: 10,
   },
-  sectionLabel: { color: "#71717A", fontSize: 11, fontWeight: "600" },
+  cardHeader: { flexDirection: "row", alignItems: "center", gap: 6 },
+  sectionLabel: { color: "#A1A1AA", fontSize: 11, fontWeight: "700" },
   presetRow: { flexDirection: "row", backgroundColor: "#0B0C0E", borderRadius: 8, padding: 3, gap: 3 },
-  presetBtn: { flex: 1, paddingVertical: 6, borderRadius: 6, alignItems: "center" },
+  presetBtn: { flex: 1, paddingVertical: 7, borderRadius: 6, alignItems: "center" },
   presetBtnActive: { backgroundColor: "#27272A" },
   presetText: { color: "#71717A", fontSize: 11, fontWeight: "600" },
   presetTextActive: { color: "#F4F4F5" },
-  endpointHint: { color: "#52525B", fontSize: 11 },
-  rowGap: { flexDirection: "row", gap: 8 },
+  endpointBox: {
+    backgroundColor: "#0B0C0E",
+    borderRadius: 8,
+    padding: 10,
+    gap: 3,
+  },
+  endpointText: { color: "#A1A1AA", fontSize: 11, fontVariant: ["tabular-nums"] },
+  customStack: { gap: 6 },
   input: {
     backgroundColor: "#0B0C0E",
     borderWidth: 1,
     borderColor: "rgba(255, 255, 255, 0.1)",
     borderRadius: 8,
     paddingHorizontal: 10,
-    paddingVertical: 9,
+    paddingVertical: 8,
     color: "#F4F4F5",
-    fontSize: 13,
+    fontSize: 12,
   },
   errorText: { color: "#EF4444", fontSize: 11 },
-  loginBtn: {
+  connectBtn: {
     marginTop: 2,
-    backgroundColor: "#27272A",
+    backgroundColor: "#F4F4F5",
     borderRadius: 8,
-    paddingVertical: 11,
+    paddingVertical: 12,
     alignItems: "center",
   },
-  loginBtnText: { color: "#F4F4F5", fontWeight: "700", fontSize: 13 },
+  connectBtnText: { color: "#0B0C0E", fontWeight: "700", fontSize: 13 },
 });

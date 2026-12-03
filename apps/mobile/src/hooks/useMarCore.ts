@@ -9,14 +9,17 @@ import {
   type ServerProfile,
   type ServerProfileId,
   type ThoughtEvent,
+  type TransportMode,
 } from "@/types/mar";
 
-const TOKEN_KEY = "mar_mobile_token";
-const USER_KEY = "mar_mobile_user";
-const PROFILE_KEY = "mar_mobile_profile";
+const PROFILE_KEY = "mar_gs_profile";
 
 const EMPTY_SNAPSHOT: CoreSnapshot = {
   link: "offline",
+  activeTransport: "DISCONNECTED",
+  transportMode: "AUTO",
+  rfMetrics: null,
+  ipMetrics: null,
   telemetry: {
     batteryPercent: 0,
     batteryVoltage: 0,
@@ -43,7 +46,7 @@ const EMPTY_SNAPSHOT: CoreSnapshot = {
     },
     currentDecision: {
       command: "—",
-      justification: "Connessione telemetria in corso",
+      justification: "Connessione Ground Station in corso",
       riskLevel: "LOW",
     },
     recentThoughts: [],
@@ -56,9 +59,9 @@ const EMPTY_SNAPSHOT: CoreSnapshot = {
 };
 
 export function useMarCore() {
-  const [token, setToken] = useState<string | null>(null);
+  const [connected, setConnected] = useState(false);
   const [user, setUser] = useState<AuthUser | null>(null);
-  const [profile, setProfile] = useState<ServerProfile>(DEFAULT_SERVER_PROFILES.production);
+  const [profile, setProfile] = useState<ServerProfile>(DEFAULT_SERVER_PROFILES.field);
   const [loading, setLoading] = useState(true);
   const [authError, setAuthError] = useState<string | null>(null);
   const [snapshot, setSnapshot] = useState<CoreSnapshot>(EMPTY_SNAPSHOT);
@@ -69,21 +72,12 @@ export function useMarCore() {
   useEffect(() => {
     (async () => {
       try {
-        const [storedToken, storedUser, storedProfile] = await Promise.all([
-          SecureStore.getItemAsync(TOKEN_KEY),
-          SecureStore.getItemAsync(USER_KEY),
-          SecureStore.getItemAsync(PROFILE_KEY),
-        ]);
+        const storedProfile = await SecureStore.getItemAsync(PROFILE_KEY);
         const activeProfile = storedProfile
           ? (JSON.parse(storedProfile) as ServerProfile)
-          : DEFAULT_SERVER_PROFILES.production;
+          : DEFAULT_SERVER_PROFILES.field;
         setProfile(activeProfile);
         await marBridge.configureApi(activeProfile.apiBaseUrl);
-
-        if (storedToken && storedUser) {
-          setToken(storedToken);
-          setUser(JSON.parse(storedUser));
-        }
       } catch {
         // ignore storage errors
       } finally {
@@ -121,7 +115,6 @@ export function useMarCore() {
       for (let i = 0; i < 72; i++) {
         const angle = (i * 5 * Math.PI) / 180;
         let r = 2.4 + Math.sin(angle * 3 + step * 0.4) * 0.25;
-        // Obstacle right in front (azimuth 0 deg = +Y in radar)
         if (angle > 1.25 && angle < 1.85) {
           r = 1.35 + Math.sin(step * 2) * 0.05;
         }
@@ -136,12 +129,26 @@ export function useMarCore() {
       setSnapshot((prev) => ({
         ...prev,
         link: "live",
+        activeTransport: prev.transportMode === "FORCE_IP" ? "IP" : "LORA",
+        rfMetrics: {
+          rssiDbm: -68,
+          snrDb: 10,
+          txCount: 12,
+          rxCount: 64,
+          linkAlive: true,
+          backend: "sx1262_uart",
+        },
+        ipMetrics: {
+          connected: true,
+          endpoint: "ws://100.72.15.72:30765/",
+          latencyMs: 20.1,
+        },
         lastTopicAt: Date.now(),
         telemetry: {
           ...prev.telemetry,
           connectivity: "online",
           batteryPercent: 88,
-          batteryVoltage: 15.4,
+          batteryVoltage: 16.2,
           currentAmps: 2.2,
           temperatureCelsius: 32.5,
           frontDistanceMeters: Number(frontDist.toFixed(2)),
@@ -192,26 +199,14 @@ export function useMarCore() {
     return () => clearInterval(interval);
   }, [isMockMode]);
 
-  const refreshLock = useCallback(async () => {
-    if (!token || isMockMode) return;
-    try {
-      const state = await marBridge.getControlLock(token);
-      setLock(state);
-    } catch {
-      // ignore transient network errors
-    }
-  }, [token, isMockMode]);
-
   useEffect(() => {
-    if (!token || isMockMode) return;
+    if (!connected || isMockMode) return;
+    marBridge.fetchGroundStationStatus().catch(() => {});
     marBridge.connectGateway(profile.gatewayWsUrl).catch(() => {});
-    refreshLock();
-    const timer = setInterval(refreshLock, 5000);
     return () => {
-      clearInterval(timer);
       marBridge.disconnectGateway().catch(() => {});
     };
-  }, [token, profile.gatewayWsUrl, refreshLock, isMockMode]);
+  }, [connected, profile.gatewayWsUrl, isMockMode]);
 
   const selectProfile = useCallback(async (next: ServerProfile) => {
     setProfile(next);
@@ -226,30 +221,34 @@ export function useMarCore() {
     [selectProfile]
   );
 
-  const login = useCallback(async (username: string, password: string) => {
+  const connectGroundStation = useCallback(async () => {
     setAuthError(null);
     setLoading(true);
     try {
-      const session = await marBridge.login(username.trim(), password);
-      setToken(session.token);
-      setUser(session.user);
+      await marBridge.configureApi(profile.apiBaseUrl);
+      // Optional quick health check; even if HTTP 8000 is unreachable, allow WS 8765 connect
+      await marBridge.checkGroundStationHealth().catch(() => ({ ok: false }));
       setIsMockMode(false);
-      await SecureStore.setItemAsync(TOKEN_KEY, session.token);
-      await SecureStore.setItemAsync(USER_KEY, JSON.stringify(session.user));
+      setUser({ id: "gs-operator", username: "groundstation", isAdmin: true });
+      setLock({
+        isHeld: true,
+        holderUserId: "gs-operator",
+        holderUsername: "groundstation",
+        expiresInSeconds: 3600,
+        isHeldByCaller: true,
+      });
+      setConnected(true);
     } catch (err: any) {
-      setAuthError(err?.message || "Credenziali non valide");
-      throw err;
+      setAuthError(err?.message || "Impossibile connettersi alla Ground Station");
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [profile.apiBaseUrl]);
 
   const loginMock = useCallback(() => {
     setAuthError(null);
     setLoading(false);
-    const mockUser: AuthUser = { id: "mock-admin", username: "demo_pilot", isAdmin: true };
-    setToken("mock-demo-token-active");
-    setUser(mockUser);
+    setUser({ id: "mock-admin", username: "demo_pilot", isAdmin: true });
     setLock({
       isHeld: true,
       holderUserId: "mock-admin",
@@ -258,15 +257,18 @@ export function useMarCore() {
       isHeldByCaller: true,
     });
     setIsMockMode(true);
+    setConnected(true);
     setSnapshot((prev) => ({
       ...prev,
       link: "live",
+      activeTransport: "LORA",
+      transportMode: "AUTO",
       telemetry: {
         ...prev.telemetry,
         connectivity: "online",
         fsmState: "PATROL_FORWARD",
         batteryPercent: 88,
-        batteryVoltage: 15.4,
+        batteryVoltage: 16.2,
       },
       thought: {
         currentStage: "SCANNING_PERIMETER",
@@ -290,7 +292,7 @@ export function useMarCore() {
             confidence: 1.0,
             distanceMeters: 1.35,
             azimuthDeg: 0,
-            reasoning: "Sessione demo simulata avviata con successo",
+            reasoning: "Sessione demo Ground Station avviata",
             chosenAction: "PATROL_FORWARD",
           },
         ],
@@ -299,51 +301,29 @@ export function useMarCore() {
   }, []);
 
   const logout = useCallback(async () => {
-    if (token && lock?.isHeldByCaller && !isMockMode) {
-      await marBridge.releaseControlLock(token, false).catch(() => {});
-    }
     if (!isMockMode) {
       await marBridge.disconnectGateway().catch(() => {});
     }
-    setToken(null);
+    setConnected(false);
     setUser(null);
     setLock(null);
     setIsMockMode(false);
-    await SecureStore.deleteItemAsync(TOKEN_KEY);
-    await SecureStore.deleteItemAsync(USER_KEY);
-  }, [token, lock?.isHeldByCaller, isMockMode]);
+  }, [isMockMode]);
 
-  const acquireLock = useCallback(async () => {
-    if (isMockMode) {
-      setLock({
-        isHeld: true,
-        holderUserId: "mock-admin",
-        holderUsername: "demo_pilot",
-        expiresInSeconds: 3600,
-        isHeldByCaller: true,
-      });
-      return;
-    }
-    if (!token) return;
-    const state = await marBridge.acquireControlLock(token, Boolean(user?.isAdmin));
-    setLock(state);
-  }, [token, user?.isAdmin, isMockMode]);
-
-  const releaseLock = useCallback(async () => {
-    if (isMockMode) {
-      setLock({
-        isHeld: false,
-        holderUserId: null,
-        holderUsername: null,
-        expiresInSeconds: 0,
-        isHeldByCaller: false,
-      });
-      return;
-    }
-    if (!token) return;
-    await marBridge.releaseControlLock(token, false);
-    await refreshLock();
-  }, [token, refreshLock, isMockMode]);
+  const setTransportMode = useCallback(
+    async (mode: TransportMode) => {
+      if (isMockMode) {
+        setSnapshot((prev) => ({
+          ...prev,
+          transportMode: mode,
+          activeTransport: mode === "FORCE_IP" ? "IP" : "LORA",
+        }));
+        return;
+      }
+      await marBridge.setTransportMode(mode);
+    },
+    [isMockMode]
+  );
 
   const sendCommand = useCallback(
     async (command: string, speed?: number) => {
@@ -369,7 +349,7 @@ export function useMarCore() {
             confidence: 1.0,
             distanceMeters: prev.telemetry.frontDistanceMeters,
             azimuthDeg: 0,
-            reasoning: `Comando simulato eseguito: ${command} (${speed ?? 50}%)`,
+            reasoning: `Comando eseguito: ${command} (${speed ?? 50}%)`,
             chosenAction: nextState,
           };
           return {
@@ -393,9 +373,9 @@ export function useMarCore() {
         await marBridge.sendEstop();
         return;
       }
-      await marBridge.sendMotion(token, command, speed);
+      await marBridge.sendMotion(null, command, speed);
     },
-    [token, isMockMode]
+    [isMockMode]
   );
 
   const sendEstop = useCallback(async () => {
@@ -406,7 +386,7 @@ export function useMarCore() {
         thought: {
           ...prev.thought,
           currentDecision: {
-            command: "CMD:ESTOP",
+            command: "ESTOP",
             justification: "Arresto di emergenza E-STOP attivato",
             riskLevel: "CRITICAL",
           },
@@ -415,11 +395,11 @@ export function useMarCore() {
               id: `estop-${Date.now()}`,
               timestamp: new Date().toTimeString().split(" ")[0],
               stage: "ACTION_DECISION",
-              targetObject: "E-STOP BUTTON",
+              targetObject: "E-STOP",
               confidence: 1.0,
               distanceMeters: 0,
               azimuthDeg: 0,
-              reasoning: "E-CUT emergenza attivato dall'operatore",
+              reasoning: "Dual-Broadcast ESTOP (LoRa x3 + IP)",
               chosenAction: "EMERGENCY_STOP",
             },
             ...prev.thought.recentThoughts,
@@ -432,7 +412,7 @@ export function useMarCore() {
   }, [isMockMode]);
 
   return {
-    token,
+    connected,
     user,
     profile,
     loading,
@@ -442,13 +422,12 @@ export function useMarCore() {
     frames,
     isMockMode,
     isRustCore: marBridge.isNativeRust,
-    login,
+    connectGroundStation,
     loginMock,
     logout,
     selectProfile,
     selectPresetProfile,
-    acquireLock,
-    releaseLock,
+    setTransportMode,
     sendCommand,
     sendEstop,
   };

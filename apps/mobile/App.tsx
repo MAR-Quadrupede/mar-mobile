@@ -19,7 +19,7 @@ export default function App() {
     ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.LANDSCAPE).catch(() => {});
   }, []);
 
-  if (core.loading && !core.token) {
+  if (core.loading && !core.connected) {
     return (
       <SafeAreaProvider>
         <SafeAreaView style={styles.center}>
@@ -34,8 +34,8 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <View style={styles.root}>
-        <StatusBar hidden={Boolean(core.token)} style="light" />
-        {!core.token ? (
+        <StatusBar hidden={core.connected} style="light" />
+        {!core.connected ? (
           <SafeAreaView style={styles.root}>
             <LoginScreen
               profile={core.profile}
@@ -44,7 +44,7 @@ export default function App() {
               isRustCore={core.isRustCore}
               onSelectPreset={core.selectPresetProfile}
               onSelectCustom={core.selectProfile}
-              onLogin={core.login}
+              onConnect={core.connectGroundStation}
               onSkipLogin={core.loginMock}
             />
           </SafeAreaView>
@@ -52,12 +52,9 @@ export default function App() {
           <View style={styles.root}>
             <CockpitScreen
               snapshot={core.snapshot}
-              lock={core.lock}
               frames={core.frames}
               profile={core.profile}
               isMockMode={core.isMockMode}
-              onAcquireLock={core.acquireLock}
-              onReleaseLock={core.releaseLock}
               onSendCommand={core.sendCommand}
               onEstop={core.sendEstop}
               onOpenFusion={() => setOverlay("fusion")}
@@ -70,10 +67,11 @@ export default function App() {
 
             {overlay === "settings" && (
               <SettingsModal
-                user={core.user}
                 profile={core.profile}
+                snapshot={core.snapshot}
                 isRustCore={core.isRustCore}
                 isMockMode={core.isMockMode}
+                onSetTransportMode={core.setTransportMode}
                 onLogout={async () => {
                   setOverlay("none");
                   await core.logout();
@@ -89,7 +87,7 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: "#04070e" },
-  center: { flex: 1, backgroundColor: "#04070e", justifyContent: "center", alignItems: "center", gap: 12 },
-  initText: { color: "#94a3b8", fontSize: 12, fontWeight: "700" },
+  root: { flex: 1, backgroundColor: "#0B0C0E" },
+  center: { flex: 1, backgroundColor: "#0B0C0E", justifyContent: "center", alignItems: "center", gap: 12 },
+  initText: { color: "#71717A", fontSize: 12, fontWeight: "700" },
 });

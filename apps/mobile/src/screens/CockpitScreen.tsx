@@ -8,24 +8,19 @@ import {
   VideoOff,
   Sliders,
   Activity,
-  Lock,
-  Unlock,
   OctagonAlert,
   Camera,
 } from "lucide-react-native";
 import { marBridge } from "@/services/marBridge";
 import { LidarRadar } from "@/components/LidarRadar";
 import { Joystick } from "@/components/Joystick";
-import { type ControlLockState, type CoreSnapshot, type ServerProfile } from "@/types/mar";
+import { type CoreSnapshot, type ServerProfile } from "@/types/mar";
 
 type Props = {
   snapshot: CoreSnapshot;
-  lock: ControlLockState | null;
   frames: { left?: string; right?: string };
   profile: ServerProfile;
   isMockMode: boolean;
-  onAcquireLock: () => Promise<void>;
-  onReleaseLock: () => Promise<void>;
   onSendCommand: (cmd: string, speed?: number) => Promise<void>;
   onEstop: () => Promise<void>;
   onOpenFusion: () => void;
@@ -34,12 +29,9 @@ type Props = {
 
 export function CockpitScreen({
   snapshot,
-  lock,
   frames,
   profile,
   isMockMode,
-  onAcquireLock,
-  onReleaseLock,
   onSendCommand,
   onEstop,
   onOpenFusion,
@@ -50,11 +42,11 @@ export function CockpitScreen({
   const [speed, setSpeed] = useState(50);
   const [camSide, setCamSide] = useState<"left" | "right">("left");
 
-  const canControl = Boolean(lock?.isHeldByCaller);
+  const canControl = isMockMode || snapshot.link === "live";
 
   useEffect(() => {
     if (isMockMode) return;
-    const url = `${profile.visionBaseUrl}/stream_${camSide}.mjpg`;
+    const url = `${profile.visionBaseUrl}/stream/${camSide}`;
     marBridge.startVideoStream(camSide, url).catch(() => {});
     return () => {
       marBridge.stopVideoStream(camSide).catch(() => {});
@@ -78,6 +70,17 @@ export function CockpitScreen({
       : snapshot.link === "connecting" || snapshot.link === "reconnecting"
         ? "#F59E0B"
         : "#EF4444";
+
+  const transportLabel =
+    snapshot.activeTransport === "LORA"
+      ? snapshot.rfMetrics?.rssiDbm != null
+        ? `LoRa ${snapshot.rfMetrics.rssiDbm}dBm`
+        : "LoRa"
+      : snapshot.activeTransport === "IP"
+        ? snapshot.ipMetrics?.latencyMs != null
+          ? `IP ${snapshot.ipMetrics.latencyMs.toFixed(0)}ms`
+          : "IP"
+        : "Offline";
 
   return (
     <View style={styles.root}>
@@ -119,22 +122,10 @@ export function CockpitScreen({
           </View>
 
           <View style={styles.divider} />
-          <Text style={styles.barMuted}>{snapshot.telemetry.fsmState}</Text>
+          <Text style={styles.barText}>{transportLabel}</Text>
 
           <View style={styles.divider} />
-          <TouchableOpacity
-            style={styles.lockTap}
-            onPress={canControl ? onReleaseLock : onAcquireLock}
-          >
-            {canControl ? (
-              <Unlock size={12} color="#22C55E" />
-            ) : (
-              <Lock size={12} color="#F59E0B" />
-            )}
-            <Text style={[styles.barText, { color: canControl ? "#E4E4E7" : "#F59E0B" }]}>
-              {canControl ? lock?.holderUsername || "Pilota" : "Prendi Controllo"}
-            </Text>
-          </TouchableOpacity>
+          <Text style={styles.barMuted}>{snapshot.telemetry.fsmState}</Text>
         </View>
 
         <View style={styles.barGroup}>
@@ -324,7 +315,6 @@ const styles = StyleSheet.create({
   barText: { color: "#F4F4F5", fontSize: 11, fontWeight: "600" },
   barMuted: { color: "#A1A1AA", fontSize: 11, fontWeight: "600" },
   divider: { width: 1, height: 14, backgroundColor: "rgba(255, 255, 255, 0.1)" },
-  lockTap: { flexDirection: "row", alignItems: "center", gap: 5 },
   metricText: {
     color: "#E4E4E7",
     fontSize: 11,

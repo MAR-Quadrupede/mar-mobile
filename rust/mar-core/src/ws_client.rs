@@ -1,6 +1,6 @@
 use crate::models::{
-    CoreSnapshot, FusionState, LiveLinkState, RiskLevel, SectorFusion, SectorInputs, ThoughtEvent,
-    VisionFps, SECTOR_ORDER,
+    CoreSnapshot, FusionState, IpMetrics, LiveLinkState, RfMetrics, RiskLevel, SectorFusion,
+    SectorInputs, ThoughtEvent, VisionFps, SECTOR_ORDER,
 };
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{json, Value};
@@ -39,6 +39,10 @@ fn to_f64(v: Option<&Value>) -> Option<f64> {
         }
     })
     .filter(|n| n.is_finite())
+}
+
+fn voltage_to_percent(v: f64) -> u8 {
+    (((v - 12.8) / 4.0) * 100.0).round().clamp(0.0, 100.0) as u8
 }
 
 fn stage_from_fsm(state: &str, has_vision_target: bool) -> String {
@@ -177,36 +181,180 @@ fn push_thought(snapshot: &mut CoreSnapshot, ev: ThoughtEvent) {
     }
 }
 
-/// Applies a single MQTT-bridged packet `(topic, payload)` to `CoreSnapshot`.
-pub fn apply_packet(snapshot: &mut CoreSnapshot, topic: &str, payload: &Value) {
+fn apply_rover_block(snapshot: &mut CoreSnapshot, rover: &Value, ts_secs: Option<f64>) {
+    let ts_ms = now_ms();
+    if let Some(imu) = rover.get("imu") {
+        if let Some(r) = to_f64(imu.get("roll")) {
+            snapshot.telemetry.roll_degrees = r;
+        }
+        if let Some(p) = to_f64(imu.get("pitch")) {
+            snapshot.telemetry.pitch_degrees = p;
+        }
+    }
+    if let Some(lidar) = rover.get("lidar") {
+        if let Some(m) = to_f64(lidar.get("front_distance_m")) {
+            snapshot.telemetry.front_distance_meters = m;
+        } else if let Some(cm) = to_f64(lidar.get("front_distance_cm")) {
+            snapshot.telemetry.front_distance_meters = cm / 100.0;
+        }
+    }
+    if let Some(us) = rover.get("ultrasonic") {
+        if let Some(cm) = to_f64(us.get("distance_cm")) {
+            snapshot.telemetry.ultrasonic_meters = if cm >= 390.0 || cm <= 0.0 {
+                0.0
+            } else {
+                cm / 100.0
+            };
+        }
+    }
+    if let Some(batt) = rover.get("battery") {
+        if let Some(v) = to_f64(batt.get("voltage")).filter(|&x| x > 0.0) {
+            snapshot.telemetry.battery_voltage = v;
+            snapshot.telemetry.battery_percent = voltage_to_percent(v);
+        }
+    }
+    if let Some(fsm) = rover.get("fsm") {
+        if let Some(state) = fsm.get("state").and_then(|v| v.as_str()) {
+            let reason = fsm
+                .get("reason")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            let prev_state = snapshot.telemetry.fsm_state.clone();
+            snapshot.telemetry.fsm_state = state.to_string();
+            snapshot.thought.current_stage = stage_from_fsm(state, false);
+            snapshot.thought.current_decision.command = state.to_string();
+            if !reason.is_empty() {
+                snapshot.thought.current_decision.justification = reason.clone();
+            }
+            if state != prev_state || !reason.is_empty() {
+                push_thought(
+                    snapshot,
+                    ThoughtEvent {
+                        id: format!("gs-fsm-{}", ts_ms),
+                        timestamp: format_hhmmss(ts_secs),
+                        stage: stage_from_fsm(state, false),
+                        target_object: state.to_string(),
+                        confidence: 1.0,
+                        distance_meters: snapshot.telemetry.front_distance_meters,
+                        azimuth_deg: 0.0,
+                        reasoning: if reason.is_empty() {
+                            format!("FSM: {}", state)
+                        } else {
+                            reason
+                        },
+                        chosen_action: state.to_string(),
+                    },
+                );
+            }
+        }
+    }
+    snapshot.telemetry.connectivity = "online".to_string();
+    snapshot.telemetry.updated_at = ts_ms.to_string();
+}
+
+fn parse_rf_metrics(rf: &Value) -> RfMetrics {
+    RfMetrics {
+        rssi_dbm: to_f64(rf.get("rssi_dbm")),
+        snr_db: to_f64(rf.get("snr_db")),
+        tx_count: rf.get("tx_count").and_then(|v| v.as_u64()).unwrap_or(0),
+        rx_count: rf.get("rx_count").and_then(|v| v.as_u64()).unwrap_or(0),
+        link_alive: rf
+            .get("link_alive")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false),
+        backend: rf
+            .get("backend")
+            .and_then(|v| v.as_str())
+            .map(String::from),
+    }
+}
+
+fn parse_ip_metrics(ip: &Value) -> IpMetrics {
+    IpMetrics {
+        connected: ip
+            .get("connected")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false),
+        endpoint: ip
+            .get("endpoint")
+            .and_then(|v| v.as_str())
+            .map(String::from),
+        latency_ms: to_f64(ip.get("latency_ms")),
+    }
+}
+
+/// Applies a single packet `(topic, root_or_payload)` to `CoreSnapshot`.
+pub fn apply_packet(snapshot: &mut CoreSnapshot, topic: &str, packet: &Value) {
     let ts_ms = now_ms();
     snapshot.last_topic_at = ts_ms;
 
+    // Ground Station topics put data under `data` (or `payload`)
+    let data = packet
+        .get("data")
+        .or_else(|| packet.get("payload"))
+        .unwrap_or(packet);
+    let ts_secs = to_f64(packet.get("timestamp"));
+
     match topic {
+        "mar/groundstation/status" => {
+            if let Some(tr) = data.get("active_transport").and_then(|v| v.as_str()) {
+                snapshot.active_transport = tr.to_string();
+            }
+            if let Some(mode) = data.get("transport_mode").and_then(|v| v.as_str()) {
+                snapshot.transport_mode = mode.to_string();
+            }
+            if let Some(rf) = data.get("rf_metrics").or_else(|| data.get("rf")) {
+                snapshot.rf_metrics = Some(parse_rf_metrics(rf));
+            }
+            if let Some(ip) = data.get("ip_metrics").or_else(|| data.get("ip")) {
+                snapshot.ip_metrics = Some(parse_ip_metrics(ip));
+            }
+            if let Some(telem) = data.get("telemetry") {
+                if let Some(rover) = telem.get("rover") {
+                    apply_rover_block(snapshot, rover, ts_secs);
+                } else {
+                    apply_rover_block(snapshot, telem, ts_secs);
+                }
+            }
+        }
+        "mar/groundstation/telemetry" => {
+            if let Some(tr) = data.get("active_transport").and_then(|v| v.as_str()) {
+                snapshot.active_transport = tr.to_string();
+            }
+            if let Some(rf) = data.get("rf").or_else(|| data.get("rf_metrics")) {
+                snapshot.rf_metrics = Some(parse_rf_metrics(rf));
+            }
+            if let Some(ip) = data.get("ip").or_else(|| data.get("ip_metrics")) {
+                snapshot.ip_metrics = Some(parse_ip_metrics(ip));
+            }
+            if let Some(rover) = data.get("rover") {
+                apply_rover_block(snapshot, rover, ts_secs);
+            }
+        }
         "mar/slam/pose" => {
-            snapshot.slam_pose = Some(payload.clone());
+            snapshot.slam_pose = Some(data.clone());
         }
         "mar/fsm/state" => {
-            let cmd = payload
+            let cmd = data
                 .get("active_command")
                 .and_then(|v| v.as_str())
                 .unwrap_or("—")
                 .to_string();
-            let state = payload
+            let state = data
                 .get("state")
                 .and_then(|v| v.as_str())
                 .unwrap_or("IDLE")
                 .to_string();
-            let reason = payload
+            let reason = data
                 .get("reason")
                 .and_then(|v| v.as_str())
                 .unwrap_or("")
                 .to_string();
 
-            let lidar_front_m = to_f64(payload.get("lidar_front_m")).or_else(|| {
+            let lidar_front_m = to_f64(data.get("lidar_front_m")).or_else(|| {
                 to_f64(
-                    payload
-                        .get("fusion")
+                    data.get("fusion")
                         .and_then(|f| f.get("inputs"))
                         .and_then(|i| i.get("lidar")),
                 )
@@ -216,16 +364,16 @@ pub fn apply_packet(snapshot: &mut CoreSnapshot, topic: &str, payload: &Value) {
             if let Some(front) = lidar_front_m.filter(|&v| v > 0.0) {
                 snapshot.telemetry.front_distance_meters = front;
             }
-            if let Some(us_cm) = to_f64(payload.get("ultrasonic_cm")).filter(|&v| v > 0.0) {
+            if let Some(us_cm) = to_f64(data.get("ultrasonic_cm")).filter(|&v| v > 0.0) {
                 snapshot.telemetry.ultrasonic_meters = us_cm / 100.0;
             }
-            if let Some(pts) = to_f64(payload.get("point_count")).filter(|&v| v > 0.0) {
+            if let Some(pts) = to_f64(data.get("point_count")).filter(|&v| v > 0.0) {
                 snapshot.telemetry.lidar_points = pts as u32;
             }
-            if let Some(pose) = payload.get("slam_pose") {
+            if let Some(pose) = data.get("slam_pose") {
                 snapshot.slam_pose = Some(pose.clone());
             }
-            if let Some(fusion) = parse_fusion(payload) {
+            if let Some(fusion) = parse_fusion(data) {
                 snapshot.fusion = Some(fusion);
             }
 
@@ -237,7 +385,7 @@ pub fn apply_packet(snapshot: &mut CoreSnapshot, topic: &str, payload: &Value) {
                 RiskLevel::Low
             };
             let risk = RiskLevel::from_str_lossy(
-                payload.get("risk_level").and_then(|v| v.as_str()).unwrap_or(""),
+                data.get("risk_level").and_then(|v| v.as_str()).unwrap_or(""),
                 risk_fallback,
             );
 
@@ -247,7 +395,7 @@ pub fn apply_packet(snapshot: &mut CoreSnapshot, topic: &str, payload: &Value) {
 
             let has_target = snapshot.thought.active_target.confidence > 0.0;
             let stage = stage_from_fsm(&state, has_target);
-            snapshot.thought.current_stage = stage.clone();
+            snapshot.thought.current_stage = stage;
             snapshot.thought.current_decision.command = cmd.clone();
             if !reason.is_empty() {
                 snapshot.thought.current_decision.justification = reason.clone();
@@ -256,7 +404,7 @@ pub fn apply_packet(snapshot: &mut CoreSnapshot, topic: &str, payload: &Value) {
 
             let ev_id = format!(
                 "fsm-{}",
-                to_f64(payload.get("timestamp"))
+                to_f64(data.get("timestamp"))
                     .map(|t| t.to_string())
                     .unwrap_or_else(|| ts_ms.to_string())
             );
@@ -264,7 +412,7 @@ pub fn apply_packet(snapshot: &mut CoreSnapshot, topic: &str, payload: &Value) {
                 snapshot,
                 ThoughtEvent {
                     id: ev_id,
-                    timestamp: format_hhmmss(to_f64(payload.get("timestamp"))),
+                    timestamp: format_hhmmss(to_f64(data.get("timestamp"))),
                     stage: stage_from_fsm(&state, true),
                     target_object: state.clone(),
                     confidence: 1.0,
@@ -280,26 +428,22 @@ pub fn apply_packet(snapshot: &mut CoreSnapshot, topic: &str, payload: &Value) {
             );
         }
         "mar/lidar/scan" | "mar/lidar/alert" | "mar/lidar/telemetry" => {
-            if let Some(front) = to_f64(payload.get("front_distance_m"))
+            if let Some(front) = to_f64(data.get("front_distance_m"))
                 .or_else(|| {
-                    to_f64(
-                        payload
-                            .get("sector_mins")
-                            .and_then(|s| s.get("Fronte")),
-                    )
+                    to_f64(data.get("sector_mins").and_then(|s| s.get("Fronte")))
                 })
                 .filter(|&v| v > 0.0)
             {
                 snapshot.telemetry.front_distance_meters = front;
             }
-            if let Some(pts) = to_f64(payload.get("point_count"))
-                .or_else(|| to_f64(payload.get("cloud_count")))
+            if let Some(pts) = to_f64(data.get("point_count"))
+                .or_else(|| to_f64(data.get("cloud_count")))
                 .filter(|&v| v > 0.0)
             {
                 snapshot.telemetry.lidar_points = pts as u32;
             }
             if topic == "mar/lidar/scan" {
-                if let Some(arr) = payload.get("points").and_then(|v| v.as_array()) {
+                if let Some(arr) = data.get("points").and_then(|v| v.as_array()) {
                     let cloud: Vec<[f64; 2]> = arr
                         .iter()
                         .filter_map(|p| {
@@ -320,10 +464,10 @@ pub fn apply_packet(snapshot: &mut CoreSnapshot, topic: &str, payload: &Value) {
             snapshot.telemetry.updated_at = ts_ms.to_string();
         }
         "mar/vision/detections" | "mar/vision/status" => {
-            let fps_cam = to_f64(payload.get("fps_camera"));
-            let fps_depth = to_f64(payload.get("fps_depth"));
-            let fps_stream = to_f64(payload.get("fps_stream"));
-            let fps_yolo = to_f64(payload.get("fps_yolo"));
+            let fps_cam = to_f64(data.get("fps_camera"));
+            let fps_depth = to_f64(data.get("fps_depth"));
+            let fps_stream = to_f64(data.get("fps_stream"));
+            let fps_yolo = to_f64(data.get("fps_yolo"));
             if fps_cam.is_some() || fps_depth.is_some() || fps_stream.is_some() {
                 snapshot.vision_fps = Some(VisionFps {
                     camera: fps_cam,
@@ -332,7 +476,7 @@ pub fn apply_packet(snapshot: &mut CoreSnapshot, topic: &str, payload: &Value) {
                     yolo: fps_yolo,
                 });
             }
-            if let Some(top) = payload
+            if let Some(top) = data
                 .get("objects")
                 .and_then(|v| v.as_array())
                 .and_then(|a| a.first())
@@ -359,7 +503,7 @@ pub fn apply_packet(snapshot: &mut CoreSnapshot, topic: &str, payload: &Value) {
                     snapshot,
                     ThoughtEvent {
                         id: format!("yolo-{}", ts_ms),
-                        timestamp: format_hhmmss(to_f64(payload.get("timestamp"))),
+                        timestamp: format_hhmmss(to_f64(data.get("timestamp"))),
                         stage: "YOLO_CLASSIFICATION".to_string(),
                         target_object: label.clone(),
                         confidence: conf,
@@ -372,68 +516,67 @@ pub fn apply_packet(snapshot: &mut CoreSnapshot, topic: &str, payload: &Value) {
             }
         }
         "mar/imu/telemetry" => {
-            if let Some(roll) = to_f64(payload.get("roll")) {
+            if let Some(roll) = to_f64(data.get("roll")) {
                 snapshot.telemetry.roll_degrees = roll;
             }
-            if let Some(pitch) = to_f64(payload.get("pitch")) {
+            if let Some(pitch) = to_f64(data.get("pitch")) {
                 snapshot.telemetry.pitch_degrees = pitch;
             }
             snapshot.telemetry.connectivity = "online".to_string();
         }
         "mar/ultrasonic/range" | "mar/hardware/telemetry" => {
-            if let Some(batt_v) = to_f64(payload.get("batt"))
-                .or_else(|| to_f64(payload.get("battery_v")))
-                .or_else(|| to_f64(payload.get("voltage")))
+            if let Some(batt_v) = to_f64(data.get("batt"))
+                .or_else(|| to_f64(data.get("battery_v")))
+                .or_else(|| to_f64(data.get("voltage")))
                 .filter(|&v| v > 0.0)
             {
                 snapshot.telemetry.battery_voltage = batt_v;
-                let pct = (((batt_v - 12.8) / 4.0) * 100.0).round().clamp(0.0, 100.0) as u8;
-                snapshot.telemetry.battery_percent = pct;
+                snapshot.telemetry.battery_percent = voltage_to_percent(batt_v);
             }
-            let simulated = payload
+            let simulated = data
                 .get("simulated")
                 .and_then(|v| v.as_bool())
                 .unwrap_or(false);
             if !simulated {
-                if let Some(us_cm) = to_f64(payload.get("us_cm"))
-                    .or_else(|| to_f64(payload.get("ultrasonic_cm")))
-                    .or_else(|| to_f64(payload.get("ultrasonic")))
+                if let Some(us_cm) = to_f64(data.get("us_cm"))
+                    .or_else(|| to_f64(data.get("ultrasonic_cm")))
+                    .or_else(|| to_f64(data.get("ultrasonic")))
                 {
-                    snapshot.telemetry.ultrasonic_meters =
-                        if us_cm >= 390.0 || us_cm <= 0.0 {
-                            0.0
-                        } else {
-                            us_cm / 100.0
-                        };
+                    snapshot.telemetry.ultrasonic_meters = if us_cm >= 390.0 || us_cm <= 0.0 {
+                        0.0
+                    } else {
+                        us_cm / 100.0
+                    };
                 }
             }
             snapshot.telemetry.connectivity = "online".to_string();
         }
         "mar/lidar/status" => {
             if let Some(hw) = snapshot.hardware.as_object_mut() {
-                hw.insert("lidar".to_string(), payload.clone());
+                hw.insert("lidar".to_string(), data.clone());
             }
         }
         "mar/hardware/status" => {
             if let Some(hw) = snapshot.hardware.as_object_mut() {
-                hw.insert("serial".to_string(), payload.clone());
+                hw.insert("serial".to_string(), data.clone());
             }
         }
         "mar/imu/status" => {
             if let Some(hw) = snapshot.hardware.as_object_mut() {
-                hw.insert("imu".to_string(), payload.clone());
+                hw.insert("imu".to_string(), data.clone());
             }
         }
         "mar/decision/health" => {
             if let Some(hw) = snapshot.hardware.as_object_mut() {
-                hw.insert("decision".to_string(), payload.clone());
+                hw.insert("decision".to_string(), data.clone());
             }
         }
         _ => {}
     }
 }
 
-/// Runs the WebSocket gateway loop with exponential backoff, 15s PING, and throttled UI callbacks.
+/// Runs the WebSocket Ground Station / Gateway loop with exponential backoff,
+/// 500ms HEARTBEAT for CommanderWatchdog, and throttled UI callbacks.
 pub async fn run_ws_gateway<F, L>(
     ws_url: String,
     state: Arc<RwLock<CoreSnapshot>>,
@@ -473,10 +616,11 @@ pub async fn run_ws_gateway<F, L>(
 
                 let (mut write, mut read) = ws_stream.split();
                 let _ = write
-                    .send(Message::Text(json!({ "type": "PING" }).to_string().into()))
+                    .send(Message::Text(json!({ "type": "HEARTBEAT" }).to_string().into()))
                     .await;
 
-                let mut ping_interval = tokio::time::interval(Duration::from_secs(15));
+                // CommanderWatchdog requires HEARTBEAT every ~500ms (1.5s timeout)
+                let mut heartbeat_interval = tokio::time::interval(Duration::from_millis(500));
                 let mut ui_flush = tokio::time::interval(Duration::from_millis(66));
                 let mut dirty = false;
 
@@ -488,9 +632,9 @@ pub async fn run_ws_gateway<F, L>(
                                 return;
                             }
                         }
-                        _ = ping_interval.tick() => {
-                            let ping = json!({ "type": "PING" }).to_string();
-                            if write.send(Message::Text(ping.into())).await.is_err() {
+                        _ = heartbeat_interval.tick() => {
+                            let hb = json!({ "type": "HEARTBEAT" }).to_string();
+                            if write.send(Message::Text(hb.into())).await.is_err() {
                                 break;
                             }
                         }
@@ -518,16 +662,15 @@ pub async fn run_ws_gateway<F, L>(
                             match msg {
                                 Some(Ok(Message::Text(txt))) => {
                                     if let Ok(pkt) = serde_json::from_str::<Value>(&txt) {
+                                        let msg_type = pkt.get("type").and_then(|v| v.as_str()).unwrap_or("");
                                         let topic = pkt.get("topic").and_then(|v| v.as_str()).unwrap_or("");
-                                        if topic == "mar/gateway/hello" || topic == "mar/gateway/pong" {
+                                        if msg_type == "PONG" || topic == "mar/gateway/hello" || topic == "mar/gateway/pong" {
                                             on_link(LiveLinkState::Live);
                                         } else if !topic.is_empty() {
-                                            if let Some(payload) = pkt.get("payload") {
-                                                if let Ok(mut s) = state.write() {
-                                                    apply_packet(&mut s, topic, payload);
-                                                }
-                                                dirty = true;
+                                            if let Ok(mut s) = state.write() {
+                                                apply_packet(&mut s, topic, &pkt);
                                             }
+                                            dirty = true;
                                         }
                                     }
                                 }

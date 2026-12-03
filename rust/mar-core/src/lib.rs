@@ -50,6 +50,8 @@ impl MarCoreEngine {
             rt,
             state: Arc::new(RwLock::new(CoreSnapshot {
                 link: "offline".to_string(),
+                active_transport: "DISCONNECTED".to_string(),
+                transport_mode: "AUTO".to_string(),
                 hardware: json!({}),
                 ..Default::default()
             })),
@@ -205,12 +207,33 @@ impl MarCoreEngine {
     }
 
     pub fn send_estop(&self) -> bool {
-        let payload = json!({ "type": "ESTOP" }).to_string();
-        if let Ok(g) = self.ws_tx.read() {
+        let payload = json!({ "type": "ESTOP", "reason": "MOBILE_OPERATOR" }).to_string();
+        let ws_sent = if let Ok(g) = self.ws_tx.read() {
             g.as_ref().map(|tx| tx.try_send(payload).is_ok()).unwrap_or(false)
         } else {
             false
+        };
+        if let Ok(client) = self.get_api() {
+            self.rt.spawn(async move {
+                let _ = client.gs_send_estop().await;
+            });
         }
+        ws_sent
+    }
+
+    pub fn set_transport_mode(&self, mode: String) -> bool {
+        let payload = json!({ "type": "SET_TRANSPORT", "mode": mode }).to_string();
+        let ws_sent = if let Ok(g) = self.ws_tx.read() {
+            g.as_ref().map(|tx| tx.try_send(payload).is_ok()).unwrap_or(false)
+        } else {
+            false
+        };
+        if let Ok(client) = self.get_api() {
+            self.rt.spawn(async move {
+                let _ = client.gs_set_transport(&mode).await;
+            });
+        }
+        ws_sent
     }
 
     pub fn start_video_stream(
@@ -383,5 +406,64 @@ mod tests {
         apply_packet(&mut snap, "mar/lidar/scan", &lidar_payload);
         assert_eq!(snap.lidar_points_cloud.len(), 2);
         assert_eq!(snap.telemetry.lidar_points, 120);
+    }
+
+    #[test]
+    fn test_apply_groundstation_status_and_telemetry() {
+        let mut snap = CoreSnapshot {
+            hardware: json!({}),
+            ..Default::default()
+        };
+
+        let status_pkt = json!({
+            "topic": "mar/groundstation/status",
+            "data": {
+                "active_transport": "LORA",
+                "transport_mode": "AUTO",
+                "rf_metrics": {
+                    "rssi_dbm": -68.0,
+                    "snr_db": 10.0,
+                    "tx_count": 5,
+                    "rx_count": 30,
+                    "link_alive": true,
+                    "backend": "sx1262_uart"
+                },
+                "ip_metrics": {
+                    "connected": true,
+                    "endpoint": "ws://100.72.15.72:30765/",
+                    "latency_ms": 20.1
+                }
+            }
+        });
+        apply_packet(&mut snap, "mar/groundstation/status", &status_pkt);
+        assert_eq!(snap.active_transport, "LORA");
+        assert_eq!(snap.transport_mode, "AUTO");
+        assert_eq!(snap.rf_metrics.as_ref().unwrap().rssi_dbm, Some(-68.0));
+        assert_eq!(snap.ip_metrics.as_ref().unwrap().latency_ms, Some(20.1));
+
+        let telem_pkt = json!({
+            "topic": "mar/groundstation/telemetry",
+            "timestamp": 1796311626.23,
+            "data": {
+                "rover": {
+                    "imu": {"roll": 1.2, "pitch": -0.5},
+                    "lidar": {"front_distance_cm": 138, "front_distance_m": 1.38},
+                    "ultrasonic": {"distance_cm": 14},
+                    "battery": {"voltage": 16.2},
+                    "fsm": {"state": "PATROL_FORWARD", "reason": "Clear path"}
+                },
+                "active_transport": "LORA",
+                "rf": {"rssi_dbm": -65.0, "snr_db": 11.0, "tx_count": 6, "rx_count": 31, "link_alive": true, "backend": "sx1262_uart"},
+                "ip": {"connected": true, "endpoint": "ws://100.72.15.72:30765/", "latency_ms": 18.4}
+            }
+        });
+        apply_packet(&mut snap, "mar/groundstation/telemetry", &telem_pkt);
+        assert!((snap.telemetry.roll_degrees - 1.2).abs() < 1e-6);
+        assert!((snap.telemetry.pitch_degrees + 0.5).abs() < 1e-6);
+        assert!((snap.telemetry.front_distance_meters - 1.38).abs() < 1e-6);
+        assert!((snap.telemetry.ultrasonic_meters - 0.14).abs() < 1e-6);
+        assert!((snap.telemetry.battery_voltage - 16.2).abs() < 1e-6);
+        assert_eq!(snap.telemetry.fsm_state, "PATROL_FORWARD");
+        assert_eq!(snap.rf_metrics.as_ref().unwrap().rssi_dbm, Some(-65.0));
     }
 }

@@ -13,7 +13,25 @@ export const SECTOR_ORDER = [
 
 export type SectorName = (typeof SECTOR_ORDER)[number];
 
-export type ServerProfileId = "production" | "tailscale" | "groundstation" | "custom";
+export type ServerProfileId = "field" | "lab" | "tailscale" | "custom";
+
+export type ActiveTransport = "LORA" | "IP" | "DISCONNECTED";
+export type TransportMode = "AUTO" | "FORCE_LORA" | "FORCE_IP";
+
+export type RfMetrics = {
+  rssiDbm?: number | null;
+  snrDb?: number | null;
+  txCount: number;
+  rxCount: number;
+  linkAlive: boolean;
+  backend?: string | null;
+};
+
+export type IpMetrics = {
+  connected: boolean;
+  endpoint?: string | null;
+  latencyMs?: number | null;
+};
 
 export type ServerProfile = {
   id: ServerProfileId;
@@ -24,33 +42,33 @@ export type ServerProfile = {
 };
 
 export const DEFAULT_SERVER_PROFILES: Record<ServerProfileId, ServerProfile> = {
-  production: {
-    id: "production",
-    label: "Cloudflare Tunnel (gianlucamorello.it)",
-    apiBaseUrl: "https://mar-dashboard.gianlucamorello.it",
-    gatewayWsUrl: "wss://mar-gateway.gianlucamorello.it",
-    visionBaseUrl: "https://mar-vision.gianlucamorello.it",
+  field: {
+    id: "field",
+    label: "Campo Wi-Fi (MAR-GROUND-STATION)",
+    apiBaseUrl: "http://192.168.42.1:8000",
+    gatewayWsUrl: "ws://192.168.42.1:8765",
+    visionBaseUrl: "http://100.72.15.72:30080",
+  },
+  lab: {
+    id: "lab",
+    label: "Laboratorio LAN (192.168.188.167)",
+    apiBaseUrl: "http://192.168.188.167:8000",
+    gatewayWsUrl: "ws://192.168.188.167:8765",
+    visionBaseUrl: "http://100.72.15.72:30080",
   },
   tailscale: {
     id: "tailscale",
-    label: "Tailscale / LAN Direct",
-    apiBaseUrl: "http://100.72.15.72:3000",
-    gatewayWsUrl: "ws://100.72.15.72:30765",
+    label: "Tailscale Remoto (100.123.101.11)",
+    apiBaseUrl: "http://100.123.101.11:8000",
+    gatewayWsUrl: "ws://100.123.101.11:8765",
     visionBaseUrl: "http://100.72.15.72:30080",
-  },
-  groundstation: {
-    id: "groundstation",
-    label: "Ground Station Field AP (192.168.42.1)",
-    apiBaseUrl: "http://192.168.42.1:8000",
-    gatewayWsUrl: "ws://192.168.42.1:8765",
-    visionBaseUrl: "http://192.168.42.1:8080",
   },
   custom: {
     id: "custom",
     label: "Custom Endpoint",
-    apiBaseUrl: "http://127.0.0.1:3000",
-    gatewayWsUrl: "ws://127.0.0.1:30765",
-    visionBaseUrl: "http://127.0.0.1:30080",
+    apiBaseUrl: "http://192.168.42.1:8000",
+    gatewayWsUrl: "ws://192.168.42.1:8765",
+    visionBaseUrl: "http://100.72.15.72:30080",
   },
 };
 
@@ -152,6 +170,10 @@ export type VisionFps = {
 
 export type CoreSnapshot = {
   link: "offline" | "connecting" | "live" | "reconnecting";
+  activeTransport: ActiveTransport;
+  transportMode: TransportMode;
+  rfMetrics: RfMetrics | null;
+  ipMetrics: IpMetrics | null;
   telemetry: RoverTelemetry;
   thought: RoverLineOfThought;
   visionFps: VisionFps | null;

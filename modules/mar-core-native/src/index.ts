@@ -31,6 +31,7 @@ export type MarCoreNativeInterface = {
   disconnectGateway(): Promise<void>;
   sendMotion(token: string | null, command: string, speed?: number | null): Promise<boolean>;
   sendEstop(): Promise<boolean>;
+  setTransportMode(mode: "AUTO" | "FORCE_LORA" | "FORCE_IP"): Promise<boolean>;
   startVideoStream(side: "left" | "right", streamUrl: string): Promise<void>;
   stopVideoStream(side: "left" | "right"): Promise<void>;
   getSnapshotJson(): Promise<string>;

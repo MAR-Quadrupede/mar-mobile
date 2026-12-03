@@ -223,4 +223,70 @@ impl MarApiClient {
         self.request::<serde_json::Value, ()>(Method::GET, "/rover/video", Some(token), None)
             .await
     }
+
+    // --- Ground Station REST API (port 8000, no JWT required) ---
+
+    async fn gs_request<T: DeserializeOwned, B: Serialize>(
+        &self,
+        method: Method,
+        full_path: &str,
+        body: Option<&B>,
+    ) -> Result<T, MarError> {
+        let url = format!("{}{}", self.base_url, full_path);
+        let mut req = self.http.request(method, &url);
+        if let Some(b) = body {
+            req = req.json(b);
+        }
+        let resp = req
+            .send()
+            .await
+            .map_err(|e| MarError::Network { msg: e.to_string() })?;
+        let status = resp.status();
+        let text = resp
+            .text()
+            .await
+            .map_err(|e| MarError::Network { msg: e.to_string() })?;
+        if !status.is_success() {
+            return Err(MarError::Network {
+                msg: format!("HTTP {}: {}", status.as_u16(), text),
+            });
+        }
+        serde_json::from_str(&text).map_err(|e| MarError::Serialization {
+            msg: format!("{}: {}", e, text),
+        })
+    }
+
+    pub async fn gs_health(&self) -> Result<serde_json::Value, MarError> {
+        self.gs_request::<serde_json::Value, ()>(Method::GET, "/health", None)
+            .await
+    }
+
+    pub async fn gs_status(&self) -> Result<serde_json::Value, MarError> {
+        self.gs_request::<serde_json::Value, ()>(Method::GET, "/api/status", None)
+            .await
+    }
+
+    pub async fn gs_send_command(&self, cmd: &str, param: &str) -> Result<(), MarError> {
+        let body = json!({ "cmd": cmd, "param": param });
+        let _: serde_json::Value = self
+            .gs_request(Method::POST, "/api/command", Some(&body))
+            .await?;
+        Ok(())
+    }
+
+    pub async fn gs_send_estop(&self) -> Result<(), MarError> {
+        let body = json!({ "reason": "MOBILE_OPERATOR" });
+        let _: serde_json::Value = self
+            .gs_request(Method::POST, "/api/estop", Some(&body))
+            .await?;
+        Ok(())
+    }
+
+    pub async fn gs_set_transport(&self, mode: &str) -> Result<(), MarError> {
+        let body = json!({ "mode": mode });
+        let _: serde_json::Value = self
+            .gs_request(Method::POST, "/api/transport", Some(&body))
+            .await?;
+        Ok(())
+    }
 }
