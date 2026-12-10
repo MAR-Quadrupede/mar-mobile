@@ -1,74 +1,96 @@
 # M.A.R. Mobile Console (`mar-mobile`)
 
-App mobile nativa per la teleoperazione, il controllo supervisionato e il monitoraggio in tempo reale del quadrupede **M.A.R.** (Modello Autonomo Robotico).
+App nativa iOS/Android per teleoperazione e telemetria del rover. Architettura ibrida **Rust core + Expo (EAS Update)**.
+
+Parità funzionale con `mar-dashboard` sui canali principali (auth/API, control lock, WebSocket MQTT-bridge, video MJPEG, motion/ESTOP).  
+Sistema: [`../ARCHITECTURE.md`](../ARCHITECTURE.md) §5.11 §11.  
+Campo LoRa/GS: [`../LORA_GROUND_LINK.md`](../LORA_GROUND_LINK.md).
 
 ---
 
 ## Architettura
 
-- **Rust Core (`rust/mar-core`)**: Core asincrono ad alte prestazioni basato su `tokio`, `reqwest`, `tokio-tungstenite` e `uniffi`. Gestisce networking WebSocket, streaming MJPEG ad alta velocità con zero buffer bloat, autenticazione JWT, heartbeat del lock di controllo e ingestion di tutti i topic MQTT (`mar/fsm/*`, `mar/lidar/*`, `mar/vision/*`, `mar/imu/*`, `mar/hardware/*`).
-- **Ponte Nativo (`modules/mar-core-native`)**: Modulo Expo locale che espone le API Rust compilate in Swift e Kotlin tramite binding UniFFI stabili.
-- **Expo App (`apps/mobile`)**: Applicazione React Native con Expo SDK 52, supporto OTA istantaneo tramite **EAS Update**, navigazione multi-tab (Cockpit, Sensor Fusion & AI, Impostazioni), radar LiDAR polare a 360°, controlli di andatura e E-STOP tattile con feedback aptico.
+| Layer | Path | Ruolo |
+| :--- | :--- | :--- |
+| Rust `mar-core` | `rust/mar-core` | WS gateway, REST JWT/lock/settings, MJPEG, snapshot telemetria throttled (~15 Hz), UniFFI |
+| Expo module | `modules/mar-core-native` | Binding Swift/Kotlin |
+| App | `apps/mobile` | UI Cockpit / Fusion / Settings; EAS Update (solo JS/asset) |
+
+`eas update` aggiorna solo bundle JS. Modifiche a Rust → nuova native build (`runtimeVersion`).  
+Non gira in Expo Go: serve **development build** / EAS Build.
+
+### API Rust esportate (`MarCoreEngine`)
+
+`configure_api`, `login`, `get_control_lock`, `acquire_control_lock`, `release_control_lock`, `get_settings`, `update_settings`, `connect_gateway`, `disconnect_gateway`, `send_motion`, `send_estop`, `set_transport_mode`, `start_video_stream` / `stop_video_stream`, `get_snapshot_json`.
+
+Il client WS applica i topic `mar/*` (FSM, LiDAR, vision, IMU, hardware, SLAM, …) nello snapshot UI.
 
 ---
 
-## Struttura della Repository
+## Struttura
 
-```
+```text
 mar-mobile/
-├── apps/
-│   └── mobile/              # Applicazione Expo / React Native
-│       ├── App.tsx          # Root container con tab bar
-│       ├── app.json         # Configurazione Expo & EAS (ID: d81436bc-1ab7-40e9-9ee6-a2938b581e16)
-│       ├── eas.json         # Profili di build (development, preview, production)
-│       └── src/
-│           ├── components/  # LidarRadar (SVG polare a 8 settori)
-│           ├── hooks/       # useMarCore, useOtaUpdates
-│           ├── screens/     # CockpitScreen, FusionThoughtScreen, LoginScreen, SettingsScreen
-│           ├── services/    # marBridge (interfaccia nativa/fallback)
-│           └── types/       # Modelli tipizzati per telemetria, FSM e profili server
-├── modules/
-│   └── mar-core-native/     # Local Expo Module (Swift + Kotlin via UniFFI)
-├── rust/
-│   └── mar-core/            # Rust Crate (cdylib/staticlib/lib)
-└── scripts/
-    ├── build-rust.sh        # Script di compilazione cross-target e generazione binding
-    └── eas-prebuild-rust.sh # Hook EAS Build per la compilazione Rust in cloud
+├── apps/mobile/
+│   ├── App.tsx
+│   ├── app.json / eas.json
+│   └── src/
+│       ├── components/     # LidarRadar, …
+│       ├── hooks/          # useMarCore, useOtaUpdates
+│       ├── screens/        # Login, Cockpit, FusionThought, Settings
+│       ├── services/       # marBridge
+│       └── types/mar.ts    # profili e modelli
+├── modules/mar-core-native/
+├── rust/mar-core/
+└── scripts/build-rust.sh
 ```
+
+Schermate: Login, Cockpit (video, D-pad/gait, E-STOP, radar), Fusion/Thought, Settings (URL, OTA, utenti se admin).
 
 ---
 
-## Profili di Connessione Supportati
+## Profili di connessione (codice)
 
-L'app include profili di connessione preconfigurati selezionabili in fase di login o dalle impostazioni:
-- **Ground Station Field AP**: `http://192.168.42.1:8000` e `ws://192.168.42.1:8765` (connessione da campo diretta al Wi-Fi autonomo generato dal Raspberry Pi DietPi di [`mar-ground-station`](https://github.com/MAR-Quadrupede/mar-ground-station), con LoRa 868 MHz come Main Link).
-- **Tailscale / LAN Direct**: `http://100.72.15.72:3000` e `ws://100.72.15.72:30765`.
-- **Cloudflare Zero-Trust Ingress**: `https://mar-dashboard.gianlucamorello.it` e `wss://mar-gateway.gianlucamorello.it`.
+Definiti in `apps/mobile/src/types/mar.ts`:
+
+| ID | Uso | API / WS |
+| :--- | :--- | :--- |
+| `field` | Hotspot Ground Station | `http://192.168.42.1:8000` · `ws://192.168.42.1:8765` |
+| `lab` | LAN laboratorio | host `192.168.188.167` porte 8000/8765 |
+| `tailscale` | Mesh Tailscale | host `100.123.101.11` porte 8000/8765 |
+| `custom` | Endpoint editabili | default come field |
+
+`visionBaseUrl` di default punta al NodePort vision Tailscale (`:30080`).  
+Canale EAS `production` ≠ profilo server: è solo profilo di build/OTA.
+
+Sul profilo `field` la login può usare sessione semplificata verso la GS headless (REST locale).
 
 ---
 
-## Sviluppo & Test
+## Sviluppo
 
-### Test Unitari Rust
 ```bash
-cd rust/mar-core
-cargo test
-```
+# Rust
+cd rust/mar-core && cargo test
+cd ../.. && ./scripts/build-rust.sh
 
-### Typecheck & Test Jest
-```bash
+# App
 cd apps/mobile
+npm install
 npm run typecheck
 npm test
-```
 
-### Build EAS & OTA Update
-```bash
-cd apps/mobile
-
-# Build Android (APK preview installabile)
+# Build / OTA
 eas build --profile preview --platform android
-
-# Deploy aggiornamento OTA istantaneo
-eas update --branch preview --message "Descrizione release"
+eas update --branch preview --message "UI update"
 ```
+
+Prerequisiti native: Rust toolchain + target iOS/Android, Xcode e/o Android NDK, `eas-cli`.
+
+### Verifica funzionale
+
+1. Login sul profilo scelto.
+2. Connect gateway → telemetria FSM/LiDAR.
+3. Acquire lock (se richiesto dal backend) → motion / ESTOP.
+4. Stream video left/right senza accumulo buffer.
+5. Su GS: `set_transport_mode` e verifica transport in `/api/status`.
