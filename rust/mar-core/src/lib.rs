@@ -221,6 +221,15 @@ impl MarCoreEngine {
         ws_sent
     }
 
+    pub fn send_resume(&self) -> bool {
+        let payload = json!({ "type": "RESUME", "reason": "MOBILE_OPERATOR" }).to_string();
+        if let Ok(g) = self.ws_tx.read() {
+            g.as_ref().map(|tx| tx.try_send(payload).is_ok()).unwrap_or(false)
+        } else {
+            false
+        }
+    }
+
     pub fn set_transport_mode(&self, mode: String) -> bool {
         let payload = json!({ "type": "SET_TRANSPORT", "mode": mode }).to_string();
         let ws_sent = if let Ok(g) = self.ws_tx.read() {
