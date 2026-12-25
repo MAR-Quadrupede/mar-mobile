@@ -37,16 +37,16 @@ export function FusionThoughtDrawer({ snapshot, onClose }: Props) {
               <View style={[styles.sectorRow, styles.rowBorder]}>
                 <Text style={styles.sectorName}>RSSI / SNR</Text>
                 <Text style={styles.sectorDist}>
-                  {snapshot.rfMetrics?.rssiDbm != null ? `${snapshot.rfMetrics.rssiDbm} dBm` : "—"}
+                  {snapshot.rfMetrics?.linkAlive && snapshot.rfMetrics.rssiDbm != null ? `${snapshot.rfMetrics.rssiDbm} dBm` : "—"}
                   {" · "}
-                  {snapshot.rfMetrics?.snrDb != null ? `${snapshot.rfMetrics.snrDb} dB` : "—"}
+                  {snapshot.rfMetrics?.linkAlive && snapshot.rfMetrics.snrDb != null ? `${snapshot.rfMetrics.snrDb} dB` : "—"}
                 </Text>
               </View>
               <View style={[styles.sectorRow, styles.rowBorder]}>
                 <Text style={styles.sectorName}>RF TX / RX</Text>
                 <Text style={styles.sectorDist}>
                   {snapshot.rfMetrics?.txCount ?? 0} / {snapshot.rfMetrics?.rxCount ?? 0}
-                  {snapshot.rfMetrics?.linkAlive ? " · link up" : " · link down"}
+                  {snapshot.rfMetrics?.linkAlive ? " · attivo" : " · non disponibile"}
                 </Text>
               </View>
               <View style={[styles.sectorRow, styles.rowBorder]}>
@@ -64,7 +64,7 @@ export function FusionThoughtDrawer({ snapshot, onClose }: Props) {
 
           <View style={styles.grid}>
             <View style={styles.metric}>
-              <Text style={styles.metricLabel}>Fronte (radio)</Text>
+              <Text style={styles.metricLabel}>Distanza frontale</Text>
               <Text style={styles.metricVal}>{telemetry.frontDistanceMeters.toFixed(2)} m</Text>
             </View>
             <View style={styles.metric}>

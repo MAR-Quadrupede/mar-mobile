@@ -31,12 +31,11 @@ export function LoginScreen({
   const [operatorKey, setOperatorKey] = useState("");
   const [customWs, setCustomWs] = useState(profile.gatewayWsUrl);
   const [customApi, setCustomApi] = useState(profile.apiBaseUrl);
-  const [customVision, setCustomVision] = useState(profile.visionBaseUrl);
 
   const handleConnect = async () => {
     if (profile.id === "custom") {
       return onConnect({ ...profile, gatewayWsUrl: customWs.trim(),
-        apiBaseUrl: customApi.trim(), visionBaseUrl: customVision.trim() }, operatorKey);
+        apiBaseUrl: customApi.trim() }, operatorKey);
     }
     await onConnect(profile, operatorKey);
   };
@@ -132,14 +131,6 @@ export function LoginScreen({
                   value={customApi}
                   onChangeText={setCustomApi}
                   placeholder="HTTPS URL (es. https://192.168.42.1:8000)"
-                  placeholderTextColor="#52525B"
-                  autoCapitalize="none"
-                />
-                <TextInput
-                  style={styles.input}
-                  value={customVision}
-                  onChangeText={setCustomVision}
-                  placeholder="Vision base (es. http://100.72.15.72:30080)"
                   placeholderTextColor="#52525B"
                   autoCapitalize="none"
                 />

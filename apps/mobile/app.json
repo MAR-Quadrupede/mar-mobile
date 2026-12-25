@@ -21,12 +21,7 @@
       "bundleIdentifier": "it.gianlucamorello.mar",
       "infoPlist": {
         "NSAppTransportSecurity": {
-          "NSAllowsLocalNetworking": true,
-          "NSExceptionDomains": {
-            "192.168.42.1": { "NSExceptionAllowsInsecureHTTPLoads": true },
-            "192.168.188.152": { "NSExceptionAllowsInsecureHTTPLoads": true },
-            "100.72.15.72": { "NSExceptionAllowsInsecureHTTPLoads": true }
-          }
+          "NSAllowsLocalNetworking": true
         },
         "NSLocalNetworkUsageDescription": "M.A.R. Console si collega alla Ground Station e alle videocamere del rover sulla rete locale per mostrare video e telemetria e inviare i comandi operatore."
       }

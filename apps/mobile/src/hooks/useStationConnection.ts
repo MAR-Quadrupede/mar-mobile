@@ -51,7 +51,7 @@ export function useStationConnection() {
       try {
         const stored = value ? JSON.parse(value) as ServerProfile : null;
         if (stored?.id === "custom" && typeof stored.apiBaseUrl === "string" &&
-            typeof stored.gatewayWsUrl === "string" && typeof stored.visionBaseUrl === "string") saved = stored;
+            typeof stored.gatewayWsUrl === "string") saved = stored;
         else if (stored && Object.prototype.hasOwnProperty.call(DEFAULT_SERVER_PROFILES, stored.id)) saved = DEFAULT_SERVER_PROFILES[stored.id];
       } catch {}
       setProfile(saved);

@@ -3,7 +3,6 @@ import {
   isRustCoreAvailable,
   subscribeLinkState,
   subscribeSnapshot,
-  subscribeVideoFrame,
   type LiveLinkState,
 } from "mar-core-native";
 import type {
@@ -12,8 +11,8 @@ import type {
   RiskLevel,
   TransportMode,
 } from "@/types/mar";
-import { snapshotUrlFromStreamUrl } from "@/utils/visionUrls";
 import { operatorEndpoints, verifyOperatorSession } from "./operatorSession";
+import { pollStationCamera } from "./stationCamera";
 
 export const EMPTY_FALLBACK_SNAPSHOT: CoreSnapshot = {
   link: "offline",
@@ -216,12 +215,10 @@ class MarBridgeService {
   private fallbackHbTimer: any = null;
   private fallbackReconnectTimer: any = null;
   private fallbackDisposed = false;
-  private fallbackVideoTimers: { left?: any; right?: any } = {};
   private fallbackSnapshot: CoreSnapshot = JSON.parse(JSON.stringify(EMPTY_FALLBACK_SNAPSHOT));
 
   private snapshotListeners = new Set<(snapshot: CoreSnapshot) => void>();
   private linkListeners = new Set<(state: LiveLinkState) => void>();
-  private videoListeners = new Set<(side: "left" | "right", jpegBase64: string) => void>();
 
   get isNativeRust(): boolean {
     return isRustCoreAvailable;
@@ -424,48 +421,9 @@ class MarBridgeService {
     return true;
   }
 
-  async startVideoStream(side: "left" | "right", streamUrl: string): Promise<void> {
-    const native = getMarCoreNative();
-    if (native) {
-      await native.startVideoStream(side, streamUrl);
-      return;
-    }
-
-    this.stopVideoStream(side);
-    const snapshotUrl = snapshotUrlFromStreamUrl(streamUrl);
-
-    this.fallbackVideoTimers[side] = setInterval(async () => {
-      try {
-        const res = await fetch(`${snapshotUrl}?t=${Date.now()}`);
-        if (!res.ok) return;
-        const contentType = res.headers.get("content-type") || "";
-        if (!contentType.includes("image") && !contentType.includes("octet-stream")) {
-          return;
-        }
-        const blob = await res.blob();
-        const reader = new FileReader();
-        reader.onloadend = () => {
-          const dataUrl = reader.result as string;
-          const b64 = dataUrl.split(",")[1];
-          if (b64) this.notifyVideo(side, b64);
-        };
-        reader.readAsDataURL(blob);
-      } catch {
-        // Vision unreachable (no Tailscale / wrong host): keep retrying quietly
-      }
-    }, 450);
-  }
-
-  async stopVideoStream(side: "left" | "right"): Promise<void> {
-    const native = getMarCoreNative();
-    if (native) {
-      await native.stopVideoStream(side);
-      return;
-    }
-    if (this.fallbackVideoTimers[side]) {
-      clearInterval(this.fallbackVideoTimers[side]);
-      delete this.fallbackVideoTimers[side];
-    }
+  watchStationCamera(side: "left" | "right", onFrame: (frame: string | null) => void) {
+    if (!this.authorization) { onFrame(null); return () => {}; }
+    return pollStationCamera(this.apiBaseUrl, side, this.authorization, onFrame);
   }
 
   onSnapshot(cb: (snapshot: CoreSnapshot) => void): () => void {
@@ -492,22 +450,9 @@ class MarBridgeService {
     };
   }
 
-  onVideoFrame(cb: (side: "left" | "right", jpegBase64: string) => void): () => void {
-    this.videoListeners.add(cb);
-    const sub = subscribeVideoFrame(cb);
-    return () => {
-      this.videoListeners.delete(cb);
-      sub?.remove();
-    };
-  }
-
   private notifyLink(state: LiveLinkState) {
     this.fallbackSnapshot = { ...this.fallbackSnapshot, link: state };
     for (const l of this.linkListeners) l(state);
-  }
-
-  private notifyVideo(side: "left" | "right", b64: string) {
-    for (const l of this.videoListeners) l(side, b64);
   }
 }
 

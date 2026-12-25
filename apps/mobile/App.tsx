@@ -49,8 +49,6 @@ export default function App() {
           <View style={styles.root}>
             <CockpitScreen
               snapshot={core.snapshot}
-              frames={core.frames}
-              profile={core.profile}
               foreground={core.foreground}
               blockedReason={core.blockedReason}
               commandAlert={core.commandAlert}
@@ -68,7 +66,6 @@ export default function App() {
               <SettingsModal
                 profile={core.profile}
                 snapshot={core.snapshot}
-                isRustCore={core.isRustCore}
                 onSetTransportMode={core.setTransportMode}
                 onLogout={async () => {
                   setOverlay("none");

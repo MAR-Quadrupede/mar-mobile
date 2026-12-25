@@ -38,7 +38,6 @@ export type ServerProfile = {
   label: string;
   apiBaseUrl: string;
   gatewayWsUrl: string;
-  visionBaseUrl: string;
 };
 
 export const DEFAULT_SERVER_PROFILES: Record<ServerProfileId, ServerProfile> = {
@@ -48,28 +47,24 @@ export const DEFAULT_SERVER_PROFILES: Record<ServerProfileId, ServerProfile> = {
     label: "Tailscale GS (100.123.101.11)",
     apiBaseUrl: "https://100.123.101.11:8000",
     gatewayWsUrl: "wss://100.123.101.11:8765",
-    visionBaseUrl: "http://100.72.15.72:30080",
   },
   lab: {
     id: "lab",
     label: "Laboratorio LAN (GS eth)",
     apiBaseUrl: "https://192.168.188.166:8000",
     gatewayWsUrl: "wss://192.168.188.166:8765",
-    visionBaseUrl: "http://192.168.188.152:30080",
   },
   field: {
     id: "field",
     label: "Campo Wi-Fi (MAR-GROUND-STATION)",
     apiBaseUrl: "https://192.168.42.1:8000",
     gatewayWsUrl: "wss://192.168.42.1:8765",
-    visionBaseUrl: "http://192.168.42.1:30080",
   },
   custom: {
     id: "custom",
     label: "Custom Endpoint",
     apiBaseUrl: "https://100.123.101.11:8000",
     gatewayWsUrl: "wss://100.123.101.11:8765",
-    visionBaseUrl: "http://100.72.15.72:30080",
   },
 };
 

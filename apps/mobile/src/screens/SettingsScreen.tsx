@@ -7,7 +7,6 @@ import type { CoreSnapshot, ServerProfile, TransportMode } from "@/types/mar";
 type Props = {
   profile: ServerProfile;
   snapshot: CoreSnapshot;
-  isRustCore: boolean;
   onSetTransportMode: (mode: TransportMode) => Promise<void>;
   onLogout: () => Promise<void>;
   onClose: () => void;
@@ -16,7 +15,6 @@ type Props = {
 export function SettingsModal({
   profile,
   snapshot,
-  isRustCore,
   onSetTransportMode,
   onLogout,
   onClose,
@@ -73,7 +71,7 @@ export function SettingsModal({
             <View style={styles.card}>
               <Text style={styles.sectionTitle}>Aggiornamenti OTA</Text>
               <Text style={styles.rowText}>
-                {isRustCore ? "Controllo WSS · video Rust" : "Controllo WSS · video JS"}
+                Comandi e video via Ground Station
               </Text>
               <Text style={styles.subText}>
                 Canale: {status.channel} · Runtime: {status.runtimeVersion}

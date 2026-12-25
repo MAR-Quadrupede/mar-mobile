@@ -8,7 +8,6 @@ import { useFieldCommands } from "./useFieldCommands";
 export function useMarCore() {
   const station = useStationConnection();
   const [snapshot, setSnapshot] = useState(EMPTY_FALLBACK_SNAPSHOT);
-  const [frames, setFrames] = useState<{ left?: string; right?: string }>({});
   const [foreground, setForeground] = useState(AppState.currentState === "active");
   const readiness = useRoverReadiness(station.profile, station.connected, snapshot, foreground);
   const commands = useFieldCommands(readiness.canControl, station.connected, foreground);
@@ -24,13 +23,11 @@ export function useMarCore() {
   useEffect(() => {
     const subscriptions = [marBridge.onSnapshot(setSnapshot),
       marBridge.onLinkState((link) => setSnapshot((prev) => link === "live"
-        ? { ...prev, link } : { ...EMPTY_FALLBACK_SNAPSHOT, link })),
-      marBridge.onVideoFrame((side, jpeg) => setFrames((prev) => ({ ...prev, [side]: `data:image/jpeg;base64,${jpeg}` })))];
+        ? { ...prev, link } : { ...EMPTY_FALLBACK_SNAPSHOT, link }))];
     return () => subscriptions.forEach((unsubscribe) => unsubscribe());
   }, []);
   useEffect(() => {
     setSnapshot(EMPTY_FALLBACK_SNAPSHOT);
-    setFrames({});
     if (!station.connected || !foreground) return;
     void marBridge.connectGateway(station.profile.gatewayWsUrl).catch(() => {});
     return () => { void marBridge.disconnectGateway().catch(() => {}); };
@@ -41,6 +38,6 @@ export function useMarCore() {
   };
   return { ...station, ...readiness, ...commands, logout,
     blockedReason: commands.emergency ? "E‑STOP richiesto · sessione bloccata" : readiness.blockedReason,
-    snapshot: { ...snapshot, activeTransport: readiness.activeTransport }, frames,
+    snapshot: { ...snapshot, activeTransport: readiness.activeTransport },
     isRustCore: marBridge.isNativeRust };
 }
