@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { View, Text, TouchableOpacity, Image, StyleSheet } from "react-native";
+import { View, Text, TouchableOpacity, Image, StyleSheet, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
 import {
@@ -12,8 +12,8 @@ import {
   Camera,
 } from "lucide-react-native";
 import { marBridge } from "@/services/marBridge";
-import { LidarRadar } from "@/components/LidarRadar";
 import { Joystick } from "@/components/Joystick";
+import { buildVisionStreamUrl } from "@/utils/visionUrls";
 import { type CoreSnapshot, type ServerProfile } from "@/types/mar";
 
 type Props = {
@@ -38,6 +38,8 @@ export function CockpitScreen({
   onOpenSettings,
 }: Props) {
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const compact = width - insets.left - insets.right < 640;
   const [gait, setGait] = useState("TROT");
   const [speed, setSpeed] = useState(50);
   const [camSide, setCamSide] = useState<"left" | "right">("left");
@@ -45,8 +47,9 @@ export function CockpitScreen({
   const canControl = isMockMode || snapshot.link === "live";
 
   useEffect(() => {
-    if (isMockMode) return;
-    const url = `${profile.visionBaseUrl}/stream/${camSide}`;
+    const visionBase = profile.visionBaseUrl.trim();
+    if (isMockMode || !visionBase) return;
+    const url = buildVisionStreamUrl(visionBase, camSide);
     marBridge.startVideoStream(camSide, url).catch(() => {});
     return () => {
       marBridge.stopVideoStream(camSide).catch(() => {});
@@ -59,7 +62,7 @@ export function CockpitScreen({
   };
 
   const triggerEstop = async () => {
-    await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {});
     await onEstop();
   };
 
@@ -84,10 +87,11 @@ export function CockpitScreen({
 
   return (
     <View style={styles.root}>
-      {/* 1. FULL-SCREEN CAMERA VIEWPORT */}
-      <View style={StyleSheet.absoluteFill}>
+      {/* Keep the status bar separate from the video. */}
+      <View style={[styles.viewport, { top: insets.top + 60, left: insets.left + (compact ? 12 : 154), right: insets.right + (compact ? 12 : 234), bottom: insets.bottom + 12 }]}>
+
         {activeFrame ? (
-          <Image source={{ uri: activeFrame }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+          <Image accessibilityLabel="Video del rover" source={{ uri: activeFrame }} style={StyleSheet.absoluteFill} resizeMode="contain" />
         ) : (
           <View style={styles.standbyFeed}>
             <VideoOff size={26} color="#3F3F46" strokeWidth={1.6} />
@@ -95,10 +99,13 @@ export function CockpitScreen({
               {isMockMode ? "Camera Standby · Modalità Demo" : "Nessun Flusso Video"}
             </Text>
             <Text style={styles.standbySub}>
-              {camSide === "left" ? "Sensore SX" : "Sensore DX"} ·{" "}
-              {snapshot.telemetry.frontDistanceMeters > 0
-                ? `Ostacolo frontale a ${snapshot.telemetry.frontDistanceMeters.toFixed(2)} m`
-                : "In attesa telemetria"}
+              {camSide === "left" ? "Occhio SX" : "Occhio DX"} · stereo via IP (non LoRa)
+            </Text>
+            <Text style={styles.standbyHint}>
+              {profile.visionBaseUrl.trim().replace(/^https?:\/\//, "") || "Video non disponibile senza un collegamento IP al rover."}
+            </Text>
+            <Text style={styles.standbyHint}>
+              Apri Sensori per vedere il radar LiDAR.
             </Text>
           </View>
         )}
@@ -118,28 +125,32 @@ export function CockpitScreen({
         <View style={styles.barGroup}>
           <View style={styles.statusItem}>
             <View style={[styles.dot, { backgroundColor: linkCol }]} />
-            <Text style={styles.barText}>{isMockMode ? "Demo" : snapshot.link}</Text>
+            <Text style={styles.barText}>{isMockMode ? "Demo" : snapshot.link === "live" ? "Connesso" : snapshot.link === "offline" ? "Offline" : "Connessione…"}</Text>
           </View>
 
           <View style={styles.divider} />
           <Text style={styles.barText}>{transportLabel}</Text>
 
           <View style={styles.divider} />
-          <Text style={styles.barMuted}>{snapshot.telemetry.fsmState}</Text>
+            <Text style={styles.barMuted} numberOfLines={1}>{snapshot.telemetry.fsmState === "EMERGENCY_STOP" ? "Arresto attivo" : snapshot.telemetry.fsmState}</Text>
         </View>
 
         <View style={styles.barGroup}>
           <Text style={styles.metricText}>
-            {snapshot.telemetry.batteryPercent}% · {snapshot.telemetry.batteryVoltage.toFixed(1)}V
+            {snapshot.link === "live" && snapshot.telemetry.batteryVoltage > 0
+              ? `Batteria ${snapshot.telemetry.batteryPercent}%` : "Batteria —"}
           </Text>
           <View style={styles.divider} />
           <Text style={styles.metricText}>
-            {snapshot.telemetry.frontDistanceMeters.toFixed(2)} m
+            Fronte {snapshot.telemetry.frontDistanceMeters > 0 && snapshot.link === "live"
+              ? `${snapshot.telemetry.frontDistanceMeters.toFixed(2)} m` : "—"}
           </Text>
         </View>
 
         <View style={styles.barGroup}>
           <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel={camSide === "left" ? "Mostra camera destra" : "Mostra camera sinistra"}
             style={styles.topBtn}
             onPress={() => setCamSide((s) => (s === "left" ? "right" : "left"))}
           >
@@ -152,7 +163,7 @@ export function CockpitScreen({
             <Text style={styles.topBtnText}>Sensori</Text>
           </TouchableOpacity>
 
-          <TouchableOpacity style={styles.topBtn} onPress={onOpenSettings}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Impostazioni" style={styles.topBtn} onPress={onOpenSettings}>
             <Sliders size={13} color="#E4E4E7" />
           </TouchableOpacity>
         </View>
@@ -206,13 +217,6 @@ export function CockpitScreen({
 
         {/* Right Thumb: Mini LiDAR + Gait/Speed + E-STOP */}
         <View style={styles.rightCluster}>
-          <LidarRadar
-            points={snapshot.lidarPointsCloud}
-            frontDistanceM={snapshot.telemetry.frontDistanceMeters}
-            fusion={snapshot.fusion}
-            size={104}
-          />
-
           <View style={styles.controlCard}>
             <View style={styles.segRow}>
               {["STAND", "TROT", "WALK", "SIT"].map((g) => {
@@ -254,7 +258,7 @@ export function CockpitScreen({
               })}
             </View>
 
-            <TouchableOpacity style={styles.estopBtn} onPress={triggerEstop} activeOpacity={0.8}>
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Arresto di emergenza" style={styles.estopBtn} onPress={triggerEstop} activeOpacity={0.8}>
               <OctagonAlert size={15} color="#FFFFFF" />
               <Text style={styles.estopText}>E-STOP</Text>
             </TouchableOpacity>
@@ -266,10 +270,8 @@ export function CockpitScreen({
 }
 
 const styles = StyleSheet.create({
-  root: {
-    flex: 1,
-    backgroundColor: "#0B0C0E",
-  },
+  root: { flex: 1, backgroundColor: "#151515" },
+  viewport: { position: "absolute", borderRadius: 12, overflow: "hidden" },
   standbyFeed: {
     flex: 1,
     backgroundColor: "#0E1013",
@@ -288,13 +290,20 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontVariant: ["tabular-nums"],
   },
+  standbyHint: {
+    color: "#3F3F46",
+    fontSize: 10,
+    textAlign: "center",
+    paddingHorizontal: 24,
+    marginTop: 2,
+  },
   topBar: {
     position: "absolute",
     height: 40,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    backgroundColor: "rgba(20, 22, 26, 0.84)",
+    backgroundColor: "#222222",
     borderRadius: 10,
     borderWidth: 1,
     borderColor: "rgba(255, 255, 255, 0.09)",
@@ -365,7 +374,7 @@ const styles = StyleSheet.create({
   },
   controlCard: {
     width: 212,
-    backgroundColor: "rgba(20, 22, 26, 0.84)",
+    backgroundColor: "#222222",
     borderRadius: 12,
     padding: 8,
     borderWidth: 1,

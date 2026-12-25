@@ -14,6 +14,7 @@ import type {
   RiskLevel,
   TransportMode,
 } from "@/types/mar";
+import { snapshotUrlFromStreamUrl } from "@/utils/visionUrls";
 
 export type BridgeSession = {
   token: string;
@@ -462,25 +463,28 @@ class MarBridgeService {
     }
 
     this.stopVideoStream(side);
-    const snapshotUrl = streamUrl
-      .replace(/\/stream\/(left|right)$/, "/snapshot_$1.jpg")
-      .replace(/\/stream_([a-z]+)\.mjpg$/, "/snapshot_$1.jpg");
+    const snapshotUrl = snapshotUrlFromStreamUrl(streamUrl);
 
     this.fallbackVideoTimers[side] = setInterval(async () => {
       try {
         const res = await fetch(`${snapshotUrl}?t=${Date.now()}`);
-        if (res.ok) {
-          const blob = await res.blob();
-          const reader = new FileReader();
-          reader.onloadend = () => {
-            const dataUrl = reader.result as string;
-            const b64 = dataUrl.split(",")[1];
-            if (b64) this.notifyVideo(side, b64);
-          };
-          reader.readAsDataURL(blob);
+        if (!res.ok) return;
+        const contentType = res.headers.get("content-type") || "";
+        if (!contentType.includes("image") && !contentType.includes("octet-stream")) {
+          return;
         }
-      } catch {}
-    }, 600);
+        const blob = await res.blob();
+        const reader = new FileReader();
+        reader.onloadend = () => {
+          const dataUrl = reader.result as string;
+          const b64 = dataUrl.split(",")[1];
+          if (b64) this.notifyVideo(side, b64);
+        };
+        reader.readAsDataURL(blob);
+      } catch {
+        // Vision unreachable (no Tailscale / wrong host): keep retrying quietly
+      }
+    }, 450);
   }
 
   async stopVideoStream(side: "left" | "right"): Promise<void> {

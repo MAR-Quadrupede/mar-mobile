@@ -73,9 +73,10 @@ export function useMarCore() {
     (async () => {
       try {
         const storedProfile = await SecureStore.getItemAsync(PROFILE_KEY);
-        const activeProfile = storedProfile
-          ? (JSON.parse(storedProfile) as ServerProfile)
-          : DEFAULT_SERVER_PROFILES.field;
+        const saved = storedProfile ? (JSON.parse(storedProfile) as ServerProfile) : null;
+        const activeProfile = saved?.id === "custom"
+          ? saved
+          : (saved && DEFAULT_SERVER_PROFILES[saved.id]) || DEFAULT_SERVER_PROFILES.field;
         setProfile(activeProfile);
         await marBridge.configureApi(activeProfile.apiBaseUrl);
       } catch {
@@ -226,8 +227,17 @@ export function useMarCore() {
     setLoading(true);
     try {
       await marBridge.configureApi(profile.apiBaseUrl);
-      // Optional quick health check; even if HTTP 8000 is unreachable, allow WS 8765 connect
-      await marBridge.checkGroundStationHealth().catch(() => ({ ok: false }));
+      const health = await marBridge.checkGroundStationHealth().catch(() => ({ ok: false as const }));
+      if (!health.ok) {
+        throw new Error(
+          `GS non raggiungibile su ${profile.apiBaseUrl}. ` +
+            (profile.id === "tailscale"
+              ? "Attiva Tailscale sul telefono e riprova."
+              : profile.id === "field"
+                ? "Collegati all'hotspot MAR-GROUND-STATION (o usa il profilo Tailscale)."
+                : "Verifica rete/IP della Ground Station.")
+        );
+      }
       setIsMockMode(false);
       setUser({ id: "gs-operator", username: "groundstation", isAdmin: true });
       setLock({
@@ -243,7 +253,7 @@ export function useMarCore() {
     } finally {
       setLoading(false);
     }
-  }, [profile.apiBaseUrl]);
+  }, [profile.apiBaseUrl, profile.id]);
 
   const loginMock = useCallback(() => {
     setAuthError(null);

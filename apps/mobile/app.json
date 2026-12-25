@@ -17,7 +17,14 @@
     },
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "it.gianlucamorello.mar"
+      "bundleIdentifier": "it.gianlucamorello.mar",
+      "infoPlist": {
+        "NSAppTransportSecurity": {
+          "NSAllowsArbitraryLoads": true,
+          "NSAllowsLocalNetworking": true
+        },
+        "NSLocalNetworkUsageDescription": "M.A.R. usa la rete locale e Tailscale per Ground Station, video e Metro."
+      }
     },
     "android": {
       "package": "it.gianlucamorello.mar",

@@ -42,32 +42,33 @@ export type ServerProfile = {
 };
 
 export const DEFAULT_SERVER_PROFILES: Record<ServerProfileId, ServerProfile> = {
+  // Prefer Tailscale when phone stays on home Wi‑Fi for Expo Go (cannot join GS hotspot at the same time).
+  tailscale: {
+    id: "tailscale",
+    label: "Tailscale GS (100.123.101.11)",
+    apiBaseUrl: "http://100.123.101.11:8000",
+    gatewayWsUrl: "ws://100.123.101.11:8765",
+    visionBaseUrl: "http://100.72.15.72:30080",
+  },
+  lab: {
+    id: "lab",
+    label: "Laboratorio LAN (GS eth)",
+    apiBaseUrl: "http://192.168.188.166:8000",
+    gatewayWsUrl: "ws://192.168.188.166:8765",
+    visionBaseUrl: "http://192.168.188.152:30080",
+  },
   field: {
     id: "field",
     label: "Campo Wi-Fi (MAR-GROUND-STATION)",
     apiBaseUrl: "http://192.168.42.1:8000",
     gatewayWsUrl: "ws://192.168.42.1:8765",
-    visionBaseUrl: "http://100.72.15.72:30080",
-  },
-  lab: {
-    id: "lab",
-    label: "Laboratorio LAN (192.168.188.167)",
-    apiBaseUrl: "http://192.168.188.167:8000",
-    gatewayWsUrl: "ws://192.168.188.167:8765",
-    visionBaseUrl: "http://100.72.15.72:30080",
-  },
-  tailscale: {
-    id: "tailscale",
-    label: "Tailscale Remoto (100.123.101.11)",
-    apiBaseUrl: "http://100.123.101.11:8000",
-    gatewayWsUrl: "ws://100.123.101.11:8765",
-    visionBaseUrl: "http://100.72.15.72:30080",
+    visionBaseUrl: "http://192.168.42.1:30080",
   },
   custom: {
     id: "custom",
     label: "Custom Endpoint",
-    apiBaseUrl: "http://192.168.42.1:8000",
-    gatewayWsUrl: "ws://192.168.42.1:8765",
+    apiBaseUrl: "http://100.123.101.11:8000",
+    gatewayWsUrl: "ws://100.123.101.11:8765",
     visionBaseUrl: "http://100.72.15.72:30080",
   },
 };

@@ -1,6 +1,7 @@
 import React from "react";
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet } from "react-native";
 import { X } from "lucide-react-native";
+import { LidarRadar } from "@/components/LidarRadar";
 import { SECTOR_ORDER, riskColor, type CoreSnapshot } from "@/types/mar";
 
 type Props = {
@@ -23,9 +24,47 @@ export function FusionThoughtDrawer({ snapshot, onClose }: Props) {
         </View>
 
         <ScrollView contentContainerStyle={styles.scroll}>
+          <View style={{ alignItems: "center" }}>
+            <LidarRadar points={snapshot.lidarPointsCloud} frontDistanceM={telemetry.frontDistanceMeters} fusion={fusion} size={160} />
+          </View>
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Radio LoRa (via Ground Station)</Text>
+            <View style={styles.listCard}>
+              <View style={styles.sectorRow}>
+                <Text style={styles.sectorName}>Transport</Text>
+                <Text style={styles.sectorDist}>{snapshot.activeTransport}</Text>
+              </View>
+              <View style={[styles.sectorRow, styles.rowBorder]}>
+                <Text style={styles.sectorName}>RSSI / SNR</Text>
+                <Text style={styles.sectorDist}>
+                  {snapshot.rfMetrics?.rssiDbm != null ? `${snapshot.rfMetrics.rssiDbm} dBm` : "—"}
+                  {" · "}
+                  {snapshot.rfMetrics?.snrDb != null ? `${snapshot.rfMetrics.snrDb} dB` : "—"}
+                </Text>
+              </View>
+              <View style={[styles.sectorRow, styles.rowBorder]}>
+                <Text style={styles.sectorName}>RF TX / RX</Text>
+                <Text style={styles.sectorDist}>
+                  {snapshot.rfMetrics?.txCount ?? 0} / {snapshot.rfMetrics?.rxCount ?? 0}
+                  {snapshot.rfMetrics?.linkAlive ? " · link up" : " · link down"}
+                </Text>
+              </View>
+              <View style={[styles.sectorRow, styles.rowBorder]}>
+                <Text style={styles.sectorName}>FSM</Text>
+                <Text style={styles.sectorDist}>{telemetry.fsmState}</Text>
+              </View>
+              <View style={[styles.sectorRow, styles.rowBorder]}>
+                <Text style={styles.sectorName}>Motivo</Text>
+                <Text style={[styles.sectorDist, { flex: 1, textAlign: "right" }]} numberOfLines={2}>
+                  {snapshot.thought.currentDecision.justification || "—"}
+                </Text>
+              </View>
+            </View>
+          </View>
+
           <View style={styles.grid}>
             <View style={styles.metric}>
-              <Text style={styles.metricLabel}>LiDAR Fronte</Text>
+              <Text style={styles.metricLabel}>Fronte (radio)</Text>
               <Text style={styles.metricVal}>{telemetry.frontDistanceMeters.toFixed(2)} m</Text>
             </View>
             <View style={styles.metric}>

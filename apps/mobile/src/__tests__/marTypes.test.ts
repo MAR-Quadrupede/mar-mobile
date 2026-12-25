@@ -26,8 +26,20 @@ describe("M.A.R. Mobile Core Types & Ground Station Protocol", () => {
   test("configures Ground Station field, lab, and tailscale endpoints", () => {
     expect(DEFAULT_SERVER_PROFILES.field.gatewayWsUrl).toBe("ws://192.168.42.1:8765");
     expect(DEFAULT_SERVER_PROFILES.field.apiBaseUrl).toBe("http://192.168.42.1:8000");
-    expect(DEFAULT_SERVER_PROFILES.lab.gatewayWsUrl).toBe("ws://192.168.188.167:8765");
+    expect(DEFAULT_SERVER_PROFILES.field.visionBaseUrl).toBe("http://192.168.42.1:30080");
+    expect(DEFAULT_SERVER_PROFILES.lab.gatewayWsUrl).toBe("ws://192.168.188.166:8765");
+    expect(DEFAULT_SERVER_PROFILES.lab.apiBaseUrl).toBe("http://192.168.188.166:8000");
     expect(DEFAULT_SERVER_PROFILES.tailscale.gatewayWsUrl).toBe("ws://100.123.101.11:8765");
+    expect(DEFAULT_SERVER_PROFILES.tailscale.visionBaseUrl).toBe("http://100.72.15.72:30080");
+  });
+
+  test("builds vision MJPEG URLs matching the vision service", () => {
+    const { buildVisionStreamUrl, snapshotUrlFromStreamUrl } = require("../utils/visionUrls");
+    expect(buildVisionStreamUrl("http://100.72.15.72:30080", "left")).toBe(
+      "http://100.72.15.72:30080/stream_left.mjpg"
+    );
+    expect(snapshotUrlFromStreamUrl("http://x/stream_right.mjpg")).toBe("http://x/snapshot_right.jpg");
+    expect(snapshotUrlFromStreamUrl("http://x/stream/left")).toBe("http://x/snapshot_left.jpg");
   });
 
   test("parses mar/groundstation/status and mar/groundstation/telemetry packets", () => {

@@ -65,10 +65,7 @@ export function LoginScreen({
         <View style={styles.leftCol}>
           <Text style={styles.brand}>M.A.R.</Text>
           <Text style={styles.tagline}>
-            Controller mobile verso Ground Station (LoRa 868MHz + IP)
-          </Text>
-          <Text style={styles.metaText}>
-            {isRustCore ? "Rust Native Core" : "Expo JS"} · Watchdog 500ms · EAS OTA
+            Collega la Ground Station per vedere il rover e accedere ai comandi.
           </Text>
 
           <TouchableOpacity style={styles.demoBtn} onPress={onSkipLogin} activeOpacity={0.8}>
@@ -117,6 +114,16 @@ export function LoginScreen({
               <Text style={styles.endpointText} numberOfLines={1}>
                 REST: {profile.apiBaseUrl}
               </Text>
+              {profile.id === "tailscale" && (
+                <Text style={styles.endpointHint}>
+                  Telefono su Wi‑Fi casa + Tailscale ON (non serve l’hotspot GS)
+                </Text>
+              )}
+              {profile.id === "field" && (
+                <Text style={styles.endpointHint}>
+                  Richiede Wi‑Fi MAR-GROUND-STATION (AP attivo solo senza cavo eth sulla GS)
+                </Text>
+              )}
             </View>
 
             {profile.id === "custom" && (
@@ -141,7 +148,7 @@ export function LoginScreen({
                   style={styles.input}
                   value={customVision}
                   onChangeText={setCustomVision}
-                  placeholder="Video Rover URL (es. http://100.72.15.72:30080)"
+                  placeholder="Vision base (es. http://100.72.15.72:30080)"
                   placeholderTextColor="#52525B"
                   autoCapitalize="none"
                 />
@@ -218,6 +225,7 @@ const styles = StyleSheet.create({
     gap: 3,
   },
   endpointText: { color: "#A1A1AA", fontSize: 11, fontVariant: ["tabular-nums"] },
+  endpointHint: { color: "#71717A", fontSize: 10, marginTop: 4, lineHeight: 14 },
   customStack: { gap: 6 },
   input: {
     backgroundColor: "#0B0C0E",

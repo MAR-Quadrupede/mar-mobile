@@ -55,10 +55,12 @@ Definiti in `apps/mobile/src/types/mar.ts`:
 
 | ID | Uso | API / WS |
 | :--- | :--- | :--- |
+| `tailscale` | Mesh Tailscale (consigliato con Expo Go) | `http://100.123.101.11:8000` · `ws://100.123.101.11:8765` |
+| `lab` | LAN laboratorio (eth GS) | `http://192.168.188.166:8000` · `ws://192.168.188.166:8765` |
 | `field` | Hotspot Ground Station | `http://192.168.42.1:8000` · `ws://192.168.42.1:8765` |
-| `lab` | LAN laboratorio | host `192.168.188.167` porte 8000/8765 |
-| `tailscale` | Mesh Tailscale | host `100.123.101.11` porte 8000/8765 |
-| `custom` | Endpoint editabili | default come field |
+| `custom` | Endpoint editabili | default Tailscale |
+
+Con **Expo Go** resta sul Wi‑Fi di casa per Metro e usa il profilo **Tailscale** verso la GS (non puoi stare sull’hotspot GS e sul Wi‑Fi Metro insieme).
 
 `visionBaseUrl` di default punta al NodePort vision Tailscale (`:30080`).  
 Canale EAS `production` ≠ profilo server: è solo profilo di build/OTA.
@@ -74,18 +76,19 @@ Sul profilo `field` la login può usare sessione semplificata verso la GS headle
 cd rust/mar-core && cargo test
 cd ../.. && ./scripts/build-rust.sh
 
-# App
+# App (Expo Go — JS fallback senza Rust native)
 cd apps/mobile
 npm install
-npm run typecheck
-npm test
+npm run start:go
 
-# Build / OTA
+# Dev client / native build
+npm start
 eas build --profile preview --platform android
 eas update --branch preview --message "UI update"
 ```
 
-Prerequisiti native: Rust toolchain + target iOS/Android, Xcode e/o Android NDK, `eas-cli`.
+Su Expo Go scegli profilo **Tailscale**, Tailscale attivo sul telefono, stesso Wi‑Fi del Mac per Metro.
+Prerequisiti native (dev client): Rust toolchain + target iOS/Android, Xcode e/o Android NDK, `eas-cli`.
 
 ### Verifica funzionale
 
