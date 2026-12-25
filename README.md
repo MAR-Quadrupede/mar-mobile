@@ -45,7 +45,9 @@ mar-mobile/
 └── scripts/build-rust.sh
 ```
 
-Schermate: Login, Cockpit (video, D-pad/gait, E-STOP, radar), Fusion/Thought, Settings (URL, OTA, utenti se admin).
+La schermata iniziale verifica `/health` sui profili noti della Ground Station (Wi-Fi di campo, LAN e Tailscale); l’endpoint manuale è nelle impostazioni avanzate.
+
+Il Cockpit mostra video, comandi di guida e stato di sicurezza. L’app usa solo la Ground Station: REST HTTPS su `8000`, telemetria e comandi WSS su `8765`, snapshot JPEG autenticati su `GET /api/camera/{left|right}`. Non configurare l’indirizzo del rover nell’app.
 
 ---
 
@@ -63,7 +65,9 @@ Definiti in `apps/mobile/src/types/mar.ts`:
 Con **Expo Go** resta sul Wi‑Fi di casa per Metro e usa il profilo **Tailscale** verso la GS (non puoi stare sull’hotspot GS e sul Wi‑Fi Metro insieme).
 
 `visionBaseUrl` di default punta al NodePort vision Tailscale (`:30080`).  
-Canale EAS `production` ≠ profilo server: è solo profilo di build/OTA.
+Il canale EAS `production` riguarda la distribuzione, non il profilo di rete della Ground Station.
+
+Ogni push su `main` avvia il workflow GitHub Actions `iOS OTA`. Dopo typecheck, test e verifica di compatibilità con TestFlight `1.0.0 (3)`, pubblica un aggiornamento iOS tramite il secret GitHub `EXPO_TOKEN`. Le modifiche native richiedono una nuova build e l’aggiornamento della baseline in `scripts/check-ios-ota.sh`. Scarica gli OTA con accesso a Internet prima di collegarti all’hotspot della GS.
 
 Sul profilo `field` la login può usare sessione semplificata verso la GS headless (REST locale).
 
