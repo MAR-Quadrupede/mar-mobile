@@ -16,6 +16,6 @@ Pod::Spec.new do |s|
   s.static_framework = true
 
   s.dependency 'ExpoModulesCore'
-  s.source_files = '**/*.{h,m,mm,swift}'
+  s.source_files = 'MarCoreNativeModule.swift', 'Generated/*.swift'
   s.vendored_frameworks = 'MarCore.xcframework'
 end

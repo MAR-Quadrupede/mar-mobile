@@ -23,7 +23,8 @@
         "NSAppTransportSecurity": {
           "NSAllowsLocalNetworking": true
         },
-        "NSLocalNetworkUsageDescription": "M.A.R. Console si collega alla Ground Station e alle videocamere del rover sulla rete locale per mostrare video e telemetria e inviare i comandi operatore."
+        "NSLocalNetworkUsageDescription": "M.A.R. Console si collega alla Ground Station e alle videocamere del rover sulla rete locale per mostrare video e telemetria e inviare i comandi operatore.",
+        "ITSAppUsesNonExemptEncryption": false
       }
     },
     "android": {

@@ -50,12 +50,17 @@ if [[ "$(uname -s)" == "Darwin" ]] && command -v xcodebuild >/dev/null 2>&1; the
   cargo build --release --target aarch64-apple-ios
   cargo build --release --target aarch64-apple-ios-sim
 
+  headers_dir="$(mktemp -d)"
+  trap 'rm -rf "$headers_dir"' EXIT
+  cp "$MODULE_DIR/ios/Generated/mar_coreFFI.h" "$headers_dir/"
+  cp "$MODULE_DIR/ios/Generated/mar_coreFFI.modulemap" "$headers_dir/module.modulemap"
+
   rm -rf "$MODULE_DIR/ios/MarCore.xcframework"
   xcodebuild -create-xcframework \
     -library "$RUST_DIR/target/aarch64-apple-ios/release/libmar_core.a" \
-    -headers "$MODULE_DIR/ios/Generated" \
+    -headers "$headers_dir" \
     -library "$RUST_DIR/target/aarch64-apple-ios-sim/release/libmar_core.a" \
-    -headers "$MODULE_DIR/ios/Generated" \
+    -headers "$headers_dir" \
     -output "$MODULE_DIR/ios/MarCore.xcframework"
 else
   echo "WARN: macOS/xcodebuild not available, skipping iOS XCFramework"
