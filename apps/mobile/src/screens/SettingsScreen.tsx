@@ -73,7 +73,7 @@ export function SettingsModal({
             <View style={styles.card}>
               <Text style={styles.sectionTitle}>Aggiornamenti OTA</Text>
               <Text style={styles.rowText}>
-                {isRustCore ? "Rust Native (mar-core)" : "Expo JS Fallback"}
+                {isRustCore ? "Controllo WSS · video Rust" : "Controllo WSS · video JS"}
               </Text>
               <Text style={styles.subText}>
                 Canale: {status.channel} · Runtime: {status.runtimeVersion}

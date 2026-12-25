@@ -24,12 +24,12 @@ describe("M.A.R. Mobile Core Types & Ground Station Protocol", () => {
   });
 
   test("configures Ground Station field, lab, and tailscale endpoints", () => {
-    expect(DEFAULT_SERVER_PROFILES.field.gatewayWsUrl).toBe("ws://192.168.42.1:8765");
-    expect(DEFAULT_SERVER_PROFILES.field.apiBaseUrl).toBe("http://192.168.42.1:8000");
+    expect(DEFAULT_SERVER_PROFILES.field.gatewayWsUrl).toBe("wss://192.168.42.1:8765");
+    expect(DEFAULT_SERVER_PROFILES.field.apiBaseUrl).toBe("https://192.168.42.1:8000");
     expect(DEFAULT_SERVER_PROFILES.field.visionBaseUrl).toBe("http://192.168.42.1:30080");
-    expect(DEFAULT_SERVER_PROFILES.lab.gatewayWsUrl).toBe("ws://192.168.188.166:8765");
-    expect(DEFAULT_SERVER_PROFILES.lab.apiBaseUrl).toBe("http://192.168.188.166:8000");
-    expect(DEFAULT_SERVER_PROFILES.tailscale.gatewayWsUrl).toBe("ws://100.123.101.11:8765");
+    expect(DEFAULT_SERVER_PROFILES.lab.gatewayWsUrl).toBe("wss://192.168.188.166:8765");
+    expect(DEFAULT_SERVER_PROFILES.lab.apiBaseUrl).toBe("https://192.168.188.166:8000");
+    expect(DEFAULT_SERVER_PROFILES.tailscale.gatewayWsUrl).toBe("wss://100.123.101.11:8765");
     expect(DEFAULT_SERVER_PROFILES.tailscale.visionBaseUrl).toBe("http://100.72.15.72:30080");
   });
 

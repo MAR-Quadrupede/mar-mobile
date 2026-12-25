@@ -17,7 +17,7 @@ type Props = {
   loading: boolean;
   error: string | null;
   onSelectPreset: (id: ServerProfileId) => Promise<void>;
-  onConnect: (profile?: ServerProfile) => Promise<void>;
+  onConnect: (profile?: ServerProfile, operatorKey?: string) => Promise<void>;
 };
 
 export function LoginScreen({
@@ -28,6 +28,7 @@ export function LoginScreen({
   onConnect,
 }: Props) {
   const insets = useSafeAreaInsets();
+  const [operatorKey, setOperatorKey] = useState("");
   const [customWs, setCustomWs] = useState(profile.gatewayWsUrl);
   const [customApi, setCustomApi] = useState(profile.apiBaseUrl);
   const [customVision, setCustomVision] = useState(profile.visionBaseUrl);
@@ -35,9 +36,9 @@ export function LoginScreen({
   const handleConnect = async () => {
     if (profile.id === "custom") {
       return onConnect({ ...profile, gatewayWsUrl: customWs.trim(),
-        apiBaseUrl: customApi.trim(), visionBaseUrl: customVision.trim() });
+        apiBaseUrl: customApi.trim(), visionBaseUrl: customVision.trim() }, operatorKey);
     }
-    await onConnect(profile);
+    await onConnect(profile, operatorKey);
   };
 
   return (
@@ -122,7 +123,7 @@ export function LoginScreen({
                   style={styles.input}
                   value={customWs}
                   onChangeText={setCustomWs}
-                  placeholder="WS URL (es. ws://192.168.42.1:8765)"
+                  placeholder="WSS URL (es. wss://192.168.42.1:8765)"
                   placeholderTextColor="#52525B"
                   autoCapitalize="none"
                 />
@@ -130,7 +131,7 @@ export function LoginScreen({
                   style={styles.input}
                   value={customApi}
                   onChangeText={setCustomApi}
-                  placeholder="REST URL (es. http://192.168.42.1:8000)"
+                  placeholder="HTTPS URL (es. https://192.168.42.1:8000)"
                   placeholderTextColor="#52525B"
                   autoCapitalize="none"
                 />
@@ -145,6 +146,9 @@ export function LoginScreen({
               </View>
             )}
 
+            <TextInput style={styles.input} value={operatorKey} onChangeText={setOperatorKey}
+              placeholder="Chiave operatore" placeholderTextColor="#A1A1AA"
+              accessibilityLabel="Chiave operatore" secureTextEntry autoCapitalize="none" autoCorrect={false} />
             {error && <Text style={styles.errorText}>{error}</Text>}
 
             <TouchableOpacity style={styles.connectBtn} onPress={handleConnect} disabled={loading}>

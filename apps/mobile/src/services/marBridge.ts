@@ -8,18 +8,12 @@ import {
 } from "mar-core-native";
 import type {
   ActiveTransport,
-  AuthUser,
-  ControlLockState,
   CoreSnapshot,
   RiskLevel,
   TransportMode,
 } from "@/types/mar";
 import { snapshotUrlFromStreamUrl } from "@/utils/visionUrls";
-
-export type BridgeSession = {
-  token: string;
-  user: AuthUser;
-};
+import { operatorEndpoints, verifyOperatorSession } from "./operatorSession";
 
 export const EMPTY_FALLBACK_SNAPSHOT: CoreSnapshot = {
   link: "offline",
@@ -202,6 +196,21 @@ export function applyGroundStationPacket(
 }
 
 class MarBridgeService {
+  private authorization: string | null = null;
+  private authorizedWs: string | null = null;
+
+  async authenticateOperator(station: { apiBaseUrl: string; gatewayWsUrl: string }, key: string, signal: AbortSignal) {
+    const { origin, socket } = operatorEndpoints(station.apiBaseUrl, station.gatewayWsUrl);
+    if (key.trim().length < 32) throw new Error("Inserisci la chiave operatore della Ground Station.");
+    const authorization = `Bearer ${key.trim()}`;
+    await verifyOperatorSession(origin, authorization, signal);
+    if (signal.aborted) return;
+    this.apiBaseUrl = origin;
+    this.authorization = authorization;
+    this.authorizedWs = socket;
+  }
+
+  clearOperator() { this.authorization = null; this.authorizedWs = null; }
   private apiBaseUrl = "http://192.168.42.1:8000";
   private wsFallback: WebSocket | null = null;
   private fallbackHbTimer: any = null;
@@ -256,49 +265,13 @@ class MarBridgeService {
     }
   }
 
-  async login(username: string, password: string): Promise<BridgeSession> {
-    const native = getMarCoreNative();
-    if (native) return native.login(username, password);
-    const res = await fetch(`${this.apiBaseUrl}/api/auth/login`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ username, password }),
-    });
-    if (!res.ok) throw new Error(`Login failed (${res.status})`);
-    return res.json();
-  }
 
-  async getControlLock(token: string): Promise<ControlLockState> {
-    const native = getMarCoreNative();
-    if (native) return native.getControlLock(token);
-    return {
-      isHeld: true,
-      holderUserId: "gs-operator",
-      holderUsername: "groundstation",
-      expiresInSeconds: 3600,
-      isHeldByCaller: true,
-    };
-  }
 
-  async acquireControlLock(token: string, force: boolean): Promise<ControlLockState> {
-    const native = getMarCoreNative();
-    if (native) return native.acquireControlLock(token, force);
-    return this.getControlLock(token);
-  }
-
-  async releaseControlLock(token: string, force: boolean): Promise<boolean> {
-    const native = getMarCoreNative();
-    if (native) return native.releaseControlLock(token, force);
-    return true;
-  }
 
   async connectGateway(wsUrl: string): Promise<void> {
-    const native = getMarCoreNative();
-    if (native) {
-      await native.connectGateway(wsUrl);
-      return;
+    if (!this.authorization || this.authorizedWs !== wsUrl.replace(/\/$/, "")) {
+      throw new Error("Operator authorization required");
     }
-
     await this.disconnectGateway();
     this.fallbackSnapshot = EMPTY_FALLBACK_SNAPSHOT;
     this.fallbackDisposed = false;
@@ -322,6 +295,8 @@ class MarBridgeService {
         if (this.wsFallback !== ws) return;
         lastPong = Date.now();
         try {
+          if (!this.authorization) { ws.close(); return; }
+          ws.send(JSON.stringify({ type: "AUTH", authorization: this.authorization }));
           ws.send(JSON.stringify({ type: "HEARTBEAT" }));
         } catch {}
 
@@ -383,11 +358,6 @@ class MarBridgeService {
 
   async disconnectGateway(): Promise<void> {
     this.fallbackDisposed = true;
-    const native = getMarCoreNative();
-    if (native) {
-      await native.disconnectGateway();
-      return;
-    }
     if (this.fallbackReconnectTimer) {
       clearTimeout(this.fallbackReconnectTimer);
       this.fallbackReconnectTimer = null;
@@ -404,10 +374,7 @@ class MarBridgeService {
   }
 
   async sendMotion(token: string | null, command: string, speed?: number): Promise<boolean> {
-    const native = getMarCoreNative();
-    if (native) {
-      return native.sendMotion(token, command, speed ?? null);
-    }
+    if (!this.authorization || this.fallbackSnapshot.link !== "live") return false;
     const raw = command.replace(/^CMD:/i, "").trim();
     const [cmd, paramFromCmd] = raw.split(",", 2);
     const cleanCmd = cmd.toUpperCase();
@@ -430,11 +397,11 @@ class MarBridgeService {
   }
 
   async sendEstop(): Promise<boolean> {
-    const native = getMarCoreNative();
+    const authorization = this.authorization;
+    if (!authorization) return false;
     let queued = false;
     try {
-      if (native) queued = await native.sendEstop();
-      else if (this.wsFallback?.readyState === WebSocket.OPEN) {
+      if (this.fallbackSnapshot.link === "live" && this.wsFallback?.readyState === WebSocket.OPEN) {
         this.wsFallback.send(JSON.stringify({ type: "ESTOP", reason: "MOBILE_OPERATOR" }));
         queued = true;
       }
@@ -443,7 +410,7 @@ class MarBridgeService {
     const timeout = setTimeout(() => controller.abort(), 2200);
     try {
       const response = await fetch(`${this.apiBaseUrl}/api/estop`, {
-        method: "POST", signal: controller.signal, redirect: "error",
+        method: "POST", headers: { Authorization: authorization }, signal: controller.signal, redirect: "error",
       });
       if (response.ok && (await response.json()).success === true) return true;
     } catch {} finally { clearTimeout(timeout); }
@@ -451,10 +418,8 @@ class MarBridgeService {
   }
 
   async setTransportMode(mode: TransportMode): Promise<boolean> {
-    const native = getMarCoreNative();
-    if (native) return native.setTransportMode(mode);
-
-    if (this.wsFallback?.readyState !== WebSocket.OPEN) return false;
+    if (!this.authorization || this.fallbackSnapshot.link !== "live" ||
+        this.wsFallback?.readyState !== WebSocket.OPEN) return false;
     this.wsFallback.send(JSON.stringify({ type: "SET_TRANSPORT", mode }));
     return true;
   }

@@ -1,8 +1,10 @@
 import { DEFAULT_SERVER_PROFILES, type ActiveTransport, type ServerProfile } from "@/types/mar";
+import { operatorEndpoints } from "./operatorSession";
 
 export async function probeStation(profile: ServerProfile, signal?: AbortSignal): Promise<{ transport: ActiveTransport } | null> {
-  const base = profile.apiBaseUrl.replace(/\/+$/, "");
-  if (!/^https?:\/\/[^\s]+$/i.test(base) || !/^wss?:\/\/[^\s]+$/i.test(profile.gatewayWsUrl)) return null;
+  let base: string;
+  try { base = operatorEndpoints(profile.apiBaseUrl, profile.gatewayWsUrl).origin; }
+  catch { return null; }
   const controller = new AbortController();
   if (signal?.aborted) return null;
   const abort = () => controller.abort();
@@ -19,9 +21,10 @@ export async function probeStation(profile: ServerProfile, signal?: AbortSignal)
   finally { clearTimeout(timeout); signal?.removeEventListener("abort", abort); }
 }
 
-export async function discoverStation(saved: ServerProfile, signal: AbortSignal) {
+export async function discoverStation(saved: ServerProfile, signal: AbortSignal, preferSaved = false) {
   const { field, lab, tailscale } = DEFAULT_SERVER_PROFILES;
-  const candidates = [field, saved, lab, tailscale].filter((profile, index, list) =>
+  const ordered = preferSaved ? [saved, field, lab, tailscale] : [field, saved, lab, tailscale];
+  const candidates = ordered.filter((profile, index, list) =>
     list.findIndex((other) => other.apiBaseUrl === profile.apiBaseUrl) === index);
   const checks = await Promise.all(candidates.map(async (profile) =>
     await probeStation(profile, signal) ? profile : null));

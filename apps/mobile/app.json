@@ -3,6 +3,7 @@
     "name": "M.A.R. Console",
     "slug": "mar-mobile",
     "version": "1.0.0",
+    "icon": "./assets/icon.png",
     "orientation": "landscape",
     "scheme": "marconsole",
     "userInterfaceStyle": "dark",
@@ -20,10 +21,14 @@
       "bundleIdentifier": "it.gianlucamorello.mar",
       "infoPlist": {
         "NSAppTransportSecurity": {
-          "NSAllowsArbitraryLoads": true,
-          "NSAllowsLocalNetworking": true
+          "NSAllowsLocalNetworking": true,
+          "NSExceptionDomains": {
+            "192.168.42.1": { "NSExceptionAllowsInsecureHTTPLoads": true },
+            "192.168.188.152": { "NSExceptionAllowsInsecureHTTPLoads": true },
+            "100.72.15.72": { "NSExceptionAllowsInsecureHTTPLoads": true }
+          }
         },
-        "NSLocalNetworkUsageDescription": "M.A.R. usa la rete locale e Tailscale per Ground Station, video e Metro."
+        "NSLocalNetworkUsageDescription": "M.A.R. Console si collega alla Ground Station e alle videocamere del rover sulla rete locale per mostrare video e telemetria e inviare i comandi operatore."
       }
     },
     "android": {
