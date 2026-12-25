@@ -606,13 +606,15 @@ pub async fn run_ws_gateway<F, L>(
         }
         on_link(link_state);
 
-        match connect_async(&ws_url).await {
-            Ok((ws_stream, _)) => {
+        match tokio::time::timeout(Duration::from_secs(4), connect_async(&ws_url)).await {
+            Ok(Ok((ws_stream, _))) => {
+                if *stop_rx.borrow() { return; }
+                while outbound_rx.try_recv().is_ok() {}
                 attempt = 0;
                 if let Ok(mut s) = state.write() {
-                    s.link = "live".to_string();
+                    *s = CoreSnapshot { hardware: json!({}), ..CoreSnapshot::default() };
+                    s.link = "connecting".to_string();
                 }
-                on_link(LiveLinkState::Live);
 
                 let (mut write, mut read) = ws_stream.split();
                 let _ = write
@@ -623,6 +625,8 @@ pub async fn run_ws_gateway<F, L>(
                 let mut heartbeat_interval = tokio::time::interval(Duration::from_millis(500));
                 let mut ui_flush = tokio::time::interval(Duration::from_millis(66));
                 let mut dirty = false;
+                let mut last_pong = tokio::time::Instant::now();
+                let mut ready = false;
 
                 loop {
                     tokio::select! {
@@ -633,6 +637,7 @@ pub async fn run_ws_gateway<F, L>(
                             }
                         }
                         _ = heartbeat_interval.tick() => {
+                            if last_pong.elapsed() > Duration::from_millis(2500) { break; }
                             let hb = json!({ "type": "HEARTBEAT" }).to_string();
                             if write.send(Message::Text(hb.into())).await.is_err() {
                                 break;
@@ -651,6 +656,7 @@ pub async fn run_ws_gateway<F, L>(
                         out = outbound_rx.recv() => {
                             match out {
                                 Some(txt) => {
+                                    if !ready { continue; }
                                     if write.send(Message::Text(txt.into())).await.is_err() {
                                         break;
                                     }
@@ -664,8 +670,13 @@ pub async fn run_ws_gateway<F, L>(
                                     if let Ok(pkt) = serde_json::from_str::<Value>(&txt) {
                                         let msg_type = pkt.get("type").and_then(|v| v.as_str()).unwrap_or("");
                                         let topic = pkt.get("topic").and_then(|v| v.as_str()).unwrap_or("");
-                                        if msg_type == "PONG" || topic == "mar/gateway/hello" || topic == "mar/gateway/pong" {
-                                            on_link(LiveLinkState::Live);
+                                        if msg_type == "PONG" || topic == "mar/gateway/pong" {
+                                            last_pong = tokio::time::Instant::now();
+                                            if !ready {
+                                                ready = true;
+                                                if let Ok(mut s) = state.write() { s.link = "live".to_string(); }
+                                                on_link(LiveLinkState::Live);
+                                            }
                                         } else if !topic.is_empty() {
                                             if let Ok(mut s) = state.write() {
                                                 apply_packet(&mut s, topic, &pkt);
@@ -681,7 +692,7 @@ pub async fn run_ws_gateway<F, L>(
                     }
                 }
             }
-            Err(_) => {}
+            _ => {}
         }
 
         if *stop_rx.borrow() {

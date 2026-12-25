@@ -8,7 +8,6 @@ type Props = {
   profile: ServerProfile;
   snapshot: CoreSnapshot;
   isRustCore: boolean;
-  isMockMode: boolean;
   onSetTransportMode: (mode: TransportMode) => Promise<void>;
   onLogout: () => Promise<void>;
   onClose: () => void;
@@ -18,7 +17,6 @@ export function SettingsModal({
   profile,
   snapshot,
   isRustCore,
-  isMockMode,
   onSetTransportMode,
   onLogout,
   onClose,
@@ -40,7 +38,7 @@ export function SettingsModal({
             <View style={styles.card}>
               <Text style={styles.sectionTitle}>Trasporto Rover</Text>
               <Text style={styles.rowText}>
-                Attivo: {snapshot.activeTransport} ({isMockMode ? "Demo" : profile.label})
+                Attivo: {snapshot.activeTransport} ({profile.label})
               </Text>
               <View style={styles.segRow}>
                 {(

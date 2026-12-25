@@ -20,7 +20,9 @@ type Props = {
   snapshot: CoreSnapshot;
   frames: { left?: string; right?: string };
   profile: ServerProfile;
-  isMockMode: boolean;
+  foreground: boolean;
+  blockedReason: string | null;
+  commandAlert: string | null;
   onSendCommand: (cmd: string, speed?: number) => Promise<void>;
   onEstop: () => Promise<void>;
   onOpenFusion: () => void;
@@ -31,7 +33,9 @@ export function CockpitScreen({
   snapshot,
   frames,
   profile,
-  isMockMode,
+  foreground,
+  blockedReason,
+  commandAlert,
   onSendCommand,
   onEstop,
   onOpenFusion,
@@ -44,21 +48,21 @@ export function CockpitScreen({
   const [speed, setSpeed] = useState(50);
   const [camSide, setCamSide] = useState<"left" | "right">("left");
 
-  const canControl = isMockMode || snapshot.link === "live";
+  const canControl = blockedReason === null;
 
   useEffect(() => {
     const visionBase = profile.visionBaseUrl.trim();
-    if (isMockMode || !visionBase) return;
+    if (!foreground || !visionBase) return;
     const url = buildVisionStreamUrl(visionBase, camSide);
     marBridge.startVideoStream(camSide, url).catch(() => {});
     return () => {
       marBridge.stopVideoStream(camSide).catch(() => {});
     };
-  }, [camSide, profile.visionBaseUrl, isMockMode]);
+  }, [camSide, foreground, profile.visionBaseUrl]);
 
   const triggerMotion = async (cmd: string, customSpeed?: number) => {
-    if (!canControl) return;
-    await onSendCommand(cmd, customSpeed ?? speed);
+    if (!canControl && cmd !== "CMD:STOP") return;
+    await onSendCommand(cmd, Math.min(customSpeed ?? speed, speed));
   };
 
   const triggerEstop = async () => {
@@ -96,7 +100,7 @@ export function CockpitScreen({
           <View style={styles.standbyFeed}>
             <VideoOff size={26} color="#3F3F46" strokeWidth={1.6} />
             <Text style={styles.standbyTitle}>
-              {isMockMode ? "Camera Standby · Modalità Demo" : "Nessun Flusso Video"}
+              Video non disponibile
             </Text>
             <Text style={styles.standbySub}>
               {camSide === "left" ? "Occhio SX" : "Occhio DX"} · stereo via IP (non LoRa)
@@ -125,11 +129,16 @@ export function CockpitScreen({
         <View style={styles.barGroup}>
           <View style={styles.statusItem}>
             <View style={[styles.dot, { backgroundColor: linkCol }]} />
-            <Text style={styles.barText}>{isMockMode ? "Demo" : snapshot.link === "live" ? "Connesso" : snapshot.link === "offline" ? "Offline" : "Connessione…"}</Text>
+            <Text style={styles.barText}>{canControl ? "Pronto" : "Comandi bloccati"}</Text>
           </View>
 
           <View style={styles.divider} />
           <Text style={styles.barText}>{transportLabel}</Text>
+          {(commandAlert || blockedReason) && (
+            <Text accessibilityLiveRegion="polite" style={{ color: "#FCD34D", flexShrink: 1 }}>
+              {commandAlert || blockedReason}
+            </Text>
+          )}
 
           <View style={styles.divider} />
             <Text style={styles.barMuted} numberOfLines={1}>{snapshot.telemetry.fsmState === "EMERGENCY_STOP" ? "Arresto attivo" : snapshot.telemetry.fsmState}</Text>

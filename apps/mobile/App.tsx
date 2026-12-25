@@ -41,11 +41,8 @@ export default function App() {
               profile={core.profile}
               loading={core.loading}
               error={core.authError}
-              isRustCore={core.isRustCore}
               onSelectPreset={core.selectPresetProfile}
-              onSelectCustom={core.selectProfile}
               onConnect={core.connectGroundStation}
-              onSkipLogin={core.loginMock}
             />
           </SafeAreaView>
         ) : (
@@ -54,7 +51,9 @@ export default function App() {
               snapshot={core.snapshot}
               frames={core.frames}
               profile={core.profile}
-              isMockMode={core.isMockMode}
+              foreground={core.foreground}
+              blockedReason={core.blockedReason}
+              commandAlert={core.commandAlert}
               onSendCommand={core.sendCommand}
               onEstop={core.sendEstop}
               onOpenFusion={() => setOverlay("fusion")}
@@ -70,7 +69,6 @@ export default function App() {
                 profile={core.profile}
                 snapshot={core.snapshot}
                 isRustCore={core.isRustCore}
-                isMockMode={core.isMockMode}
                 onSetTransportMode={core.setTransportMode}
                 onLogout={async () => {
                   setOverlay("none");

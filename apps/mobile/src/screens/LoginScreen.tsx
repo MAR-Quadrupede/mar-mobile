@@ -9,29 +9,23 @@ import {
   ScrollView,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Play, Radio } from "lucide-react-native";
+import { Radio } from "lucide-react-native";
 import { DEFAULT_SERVER_PROFILES, type ServerProfile, type ServerProfileId } from "@/types/mar";
 
 type Props = {
   profile: ServerProfile;
   loading: boolean;
   error: string | null;
-  isRustCore: boolean;
   onSelectPreset: (id: ServerProfileId) => Promise<void>;
-  onSelectCustom: (profile: ServerProfile) => Promise<void>;
-  onConnect: () => Promise<void>;
-  onSkipLogin: () => void;
+  onConnect: (profile?: ServerProfile) => Promise<void>;
 };
 
 export function LoginScreen({
   profile,
   loading,
   error,
-  isRustCore,
   onSelectPreset,
-  onSelectCustom,
   onConnect,
-  onSkipLogin,
 }: Props) {
   const insets = useSafeAreaInsets();
   const [customWs, setCustomWs] = useState(profile.gatewayWsUrl);
@@ -40,14 +34,10 @@ export function LoginScreen({
 
   const handleConnect = async () => {
     if (profile.id === "custom") {
-      await onSelectCustom({
-        ...profile,
-        gatewayWsUrl: customWs.trim(),
-        apiBaseUrl: customApi.trim(),
-        visionBaseUrl: customVision.trim(),
-      });
+      return onConnect({ ...profile, gatewayWsUrl: customWs.trim(),
+        apiBaseUrl: customApi.trim(), visionBaseUrl: customVision.trim() });
     }
-    await onConnect();
+    await onConnect(profile);
   };
 
   return (
@@ -61,17 +51,17 @@ export function LoginScreen({
       ]}
     >
       <View style={styles.columns}>
-        {/* Left: Brand & Demo */}
+        {/* Connection overview */}
         <View style={styles.leftCol}>
           <Text style={styles.brand}>M.A.R.</Text>
           <Text style={styles.tagline}>
             Collega la Ground Station per vedere il rover e accedere ai comandi.
           </Text>
 
-          <TouchableOpacity style={styles.demoBtn} onPress={onSkipLogin} activeOpacity={0.8}>
-            <Play size={14} color="#0B0C0E" fill="#0B0C0E" />
-            <Text style={styles.demoBtnText}>Avvia Demo Simulata</Text>
+          <TouchableOpacity style={styles.connectBtn} onPress={() => void onConnect()} disabled={loading}>
+            <Text style={styles.connectBtnText}>Cerca automaticamente</Text>
           </TouchableOpacity>
+          <Text style={styles.tagline}>Cerca sui profili di rete noti, senza bisogno di Internet in campo.</Text>
         </View>
 
         {/* Right: Ground Station Connection Card */}
@@ -121,7 +111,7 @@ export function LoginScreen({
               )}
               {profile.id === "field" && (
                 <Text style={styles.endpointHint}>
-                  Richiede Wi‑Fi MAR-GROUND-STATION (AP attivo solo senza cavo eth sulla GS)
+                  Collegati al Wi‑Fi MAR-GROUND-STATION, anche se il telefono lo segnala senza Internet.
                 </Text>
               )}
             </View>
@@ -191,18 +181,6 @@ const styles = StyleSheet.create({
   brand: { color: "#F4F4F5", fontSize: 28, fontWeight: "800", letterSpacing: 1 },
   tagline: { color: "#A1A1AA", fontSize: 13, lineHeight: 18 },
   metaText: { color: "#52525B", fontSize: 11, fontWeight: "600", marginBottom: 8 },
-  demoBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    backgroundColor: "#27272A",
-    paddingVertical: 11,
-    paddingHorizontal: 16,
-    borderRadius: 9,
-    alignSelf: "flex-start",
-  },
-  demoBtnText: { color: "#F4F4F5", fontSize: 13, fontWeight: "700" },
   card: {
     backgroundColor: "#14161A",
     borderRadius: 12,

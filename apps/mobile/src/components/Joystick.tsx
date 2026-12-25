@@ -36,20 +36,25 @@ export function Joystick({ size = 132, disabled = false, onVectorChange }: Props
       }
       lastCmdRef.current = cmd;
       lastSentAt.current = now;
-      onVectorChange(cmd, cmd === "CMD:STOP" ? 0 : speed);
+      current.current.onVectorChange(cmd, cmd === "CMD:STOP" ? 0 : speed);
     }
   };
 
+  const armed = useRef(false);
+  if (disabled) armed.current = false;
+  const current = useRef({ disabled, onVectorChange });
+  current.current = { disabled, onVectorChange };
   const panResponder = useRef(
     PanResponder.create({
-      onStartShouldSetPanResponder: () => !disabled,
-      onMoveShouldSetPanResponder: () => !disabled,
+      onStartShouldSetPanResponder: () => !current.current.disabled,
+      onMoveShouldSetPanResponder: () => !current.current.disabled,
       onPanResponderGrant: () => {
-        if (disabled) return;
+        if (current.current.disabled) return;
+        armed.current = true;
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
       },
       onPanResponderMove: (_, gesture) => {
-        if (disabled) return;
+        if (current.current.disabled || !armed.current) return;
         let dx = gesture.dx;
         let dy = gesture.dy;
         const dist = Math.hypot(dx, dy);
@@ -64,13 +69,13 @@ export function Joystick({ size = 132, disabled = false, onVectorChange }: Props
         setPos({ x: 0, y: 0 });
         if (lastCmdRef.current !== "CMD:STOP") {
           lastCmdRef.current = "CMD:STOP";
-          onVectorChange("CMD:STOP", 0);
+          current.current.onVectorChange("CMD:STOP", 0);
         }
       },
       onPanResponderTerminate: () => {
         setPos({ x: 0, y: 0 });
         lastCmdRef.current = "CMD:STOP";
-        onVectorChange("CMD:STOP", 0);
+        current.current.onVectorChange("CMD:STOP", 0);
       },
     })
   ).current;

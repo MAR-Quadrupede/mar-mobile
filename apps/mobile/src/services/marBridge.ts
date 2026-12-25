@@ -21,7 +21,7 @@ export type BridgeSession = {
   user: AuthUser;
 };
 
-const EMPTY_FALLBACK_SNAPSHOT: CoreSnapshot = {
+export const EMPTY_FALLBACK_SNAPSHOT: CoreSnapshot = {
   link: "offline",
   activeTransport: "DISCONNECTED",
   transportMode: "AUTO",
@@ -85,14 +85,17 @@ export function applyGroundStationPacket(
   };
   next.lastTopicAt = Date.now();
   const data = packet?.data ?? packet?.payload ?? packet;
+  const transport = packet?.active_transport ?? data?.active_transport;
+  if (transport === "IP" || transport === "LORA" || transport === "DISCONNECTED") {
+    next.activeTransport = transport;
+  }
 
-  if (topic === "mar/groundstation/status" || topic === "mar/groundstation/telemetry") {
+  if (topic === "mar/groundstation/status" || topic === "mar/groundstation/telemetry" || topic === "mar/groundstation/transport") {
     if (data?.active_transport) {
       next.activeTransport = String(data.active_transport).toUpperCase() as ActiveTransport;
     }
-    if (data?.transport_mode) {
-      next.transportMode = String(data.transport_mode).toUpperCase() as TransportMode;
-    }
+    const mode = data?.transport_mode ?? (topic === "mar/groundstation/transport" ? data?.mode : undefined);
+    if (mode === "AUTO" || mode === "FORCE_IP" || mode === "FORCE_LORA") next.transportMode = mode;
     const rf = data?.rf_metrics ?? data?.rf;
     if (rf && typeof rf === "object") {
       next.rfMetrics = {
@@ -166,7 +169,9 @@ export function applyGroundStationPacket(
     return next;
   }
 
-  if (topic === "mar/fsm/state") {
+  if (topic === "mar/hardware/status") {
+    next.hardware = { ...next.hardware, serial: data };
+  } else if (topic === "mar/fsm/state") {
     next.telemetry.fsmState = data?.state || "IDLE";
     next.telemetry.frontDistanceMeters = data?.lidar_front_m
       ? Number(data.lidar_front_m)
@@ -294,7 +299,8 @@ class MarBridgeService {
       return;
     }
 
-    this.disconnectGateway();
+    await this.disconnectGateway();
+    this.fallbackSnapshot = EMPTY_FALLBACK_SNAPSHOT;
     this.fallbackDisposed = false;
     this.openFallbackWs(wsUrl, 0);
   }
@@ -307,8 +313,14 @@ class MarBridgeService {
       const ws = new WebSocket(wsUrl);
       this.wsFallback = ws;
 
+      let lastPong = Date.now();
+      const connectTimeout = setTimeout(() => {
+        if (this.wsFallback === ws && ws.readyState === WebSocket.CONNECTING) ws.close();
+      }, 4000);
       ws.onopen = () => {
-        this.notifyLink("live");
+        clearTimeout(connectTimeout);
+        if (this.wsFallback !== ws) return;
+        lastPong = Date.now();
         try {
           ws.send(JSON.stringify({ type: "HEARTBEAT" }));
         } catch {}
@@ -316,17 +328,20 @@ class MarBridgeService {
         // CommanderWatchdog requires HEARTBEAT every ~500ms (1.5s timeout)
         if (this.fallbackHbTimer) clearInterval(this.fallbackHbTimer);
         this.fallbackHbTimer = setInterval(() => {
+          if (Date.now() - lastPong > 2500) { ws.close(); return; }
           if (ws.readyState === WebSocket.OPEN) {
-            ws.send(JSON.stringify({ type: "HEARTBEAT" }));
+            try { ws.send(JSON.stringify({ type: "HEARTBEAT" })); } catch { ws.close(); }
           }
         }, 500);
       };
 
       ws.onmessage = (ev) => {
+        if (this.wsFallback !== ws) return;
         try {
           const packet = JSON.parse(String(ev.data));
           if (packet?.type === "PONG") {
-            this.notifyLink("live");
+            lastPong = Date.now();
+            if (this.fallbackSnapshot.link !== "live") this.notifyLink("live");
             return;
           }
           const topic = packet?.topic;
@@ -338,6 +353,9 @@ class MarBridgeService {
       };
 
       ws.onclose = () => {
+        clearTimeout(connectTimeout);
+        if (this.wsFallback !== ws) return;
+        this.fallbackSnapshot = EMPTY_FALLBACK_SNAPSHOT;
         if (this.fallbackHbTimer) {
           clearInterval(this.fallbackHbTimer);
           this.fallbackHbTimer = null;
@@ -407,52 +425,38 @@ class MarBridgeService {
         })
       );
       wsSent = true;
-    } else {
-      // Fallback to Ground Station REST POST /api/command
-      fetch(`${this.apiBaseUrl}/api/command`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ cmd: cleanCmd, param }),
-      }).catch(() => {});
     }
     return wsSent;
   }
 
   async sendEstop(): Promise<boolean> {
     const native = getMarCoreNative();
-    if (native) return native.sendEstop();
-
-    let wsSent = false;
-    if (this.wsFallback && this.wsFallback.readyState === WebSocket.OPEN) {
-      this.wsFallback.send(JSON.stringify({ type: "ESTOP", reason: "MOBILE_OPERATOR" }));
-      wsSent = true;
-    }
-    // Redundant REST POST /api/estop
-    fetch(`${this.apiBaseUrl}/api/estop`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ reason: "MOBILE_OPERATOR" }),
-    }).catch(() => {});
-    return wsSent;
+    let queued = false;
+    try {
+      if (native) queued = await native.sendEstop();
+      else if (this.wsFallback?.readyState === WebSocket.OPEN) {
+        this.wsFallback.send(JSON.stringify({ type: "ESTOP", reason: "MOBILE_OPERATOR" }));
+        queued = true;
+      }
+    } catch {}
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 2200);
+    try {
+      const response = await fetch(`${this.apiBaseUrl}/api/estop`, {
+        method: "POST", signal: controller.signal, redirect: "error",
+      });
+      if (response.ok && (await response.json()).success === true) return true;
+    } catch {} finally { clearTimeout(timeout); }
+    return queued;
   }
 
   async setTransportMode(mode: TransportMode): Promise<boolean> {
     const native = getMarCoreNative();
     if (native) return native.setTransportMode(mode);
 
-    let wsSent = false;
-    if (this.wsFallback && this.wsFallback.readyState === WebSocket.OPEN) {
-      this.wsFallback.send(JSON.stringify({ type: "SET_TRANSPORT", mode }));
-      wsSent = true;
-    }
-    fetch(`${this.apiBaseUrl}/api/transport`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ mode }),
-    }).catch(() => {});
-    this.fallbackSnapshot = { ...this.fallbackSnapshot, transportMode: mode };
-    for (const l of this.snapshotListeners) l(this.fallbackSnapshot);
-    return wsSent;
+    if (this.wsFallback?.readyState !== WebSocket.OPEN) return false;
+    this.wsFallback.send(JSON.stringify({ type: "SET_TRANSPORT", mode }));
+    return true;
   }
 
   async startVideoStream(side: "left" | "right", streamUrl: string): Promise<void> {
