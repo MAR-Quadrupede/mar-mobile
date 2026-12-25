@@ -12,7 +12,7 @@ export async function probeStation(profile: ServerProfile, signal?: AbortSignal)
   const timeout = setTimeout(abort, 2200);
   try {
     const response = await fetch(`${base}/health`, { signal: controller.signal, redirect: "error" });
-    if (!response.ok) return null;
+    if (!response.ok || response.redirected) return null;
     const health = await response.json();
     if (health?.service !== "mar-ground-station" || health.status !== "healthy") return null;
     const transport: unknown = health.active_transport;

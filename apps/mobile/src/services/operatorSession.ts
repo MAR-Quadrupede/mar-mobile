@@ -8,6 +8,10 @@ export function operatorEndpoints(api: string, ws: string) {
   return { origin: https[1], socket: wss[1] };
 }
 
+export class InvalidOperatorKeyError extends Error {
+  constructor() { super("Chiave operatore non valida."); }
+}
+
 export async function verifyOperatorSession(origin: string, authorization: string, signal: AbortSignal) {
   const controller = new AbortController();
   if (signal.aborted) return;
@@ -18,7 +22,7 @@ export async function verifyOperatorSession(origin: string, authorization: strin
     const response = await fetch(`${origin}/api/operator/session`, {
       method: "POST", headers: { Authorization: authorization }, signal: controller.signal, redirect: "error",
     });
-    if (response.status === 401) throw new Error("Chiave operatore non valida.");
+    if (response.status === 401) throw new InvalidOperatorKeyError();
     if (response.redirected || !response.ok || (await response.json()).authenticated !== true) {
       throw new Error("Accesso operatore non disponibile sulla Ground Station.");
     }

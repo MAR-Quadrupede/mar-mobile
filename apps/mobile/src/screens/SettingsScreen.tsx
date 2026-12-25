@@ -1,8 +1,11 @@
-import React from "react";
-import { View, Text, TouchableOpacity, ScrollView, StyleSheet, ActivityIndicator } from "react-native";
-import { X } from "lucide-react-native";
-import { useOtaUpdates } from "@/hooks/useOtaUpdates";
-import type { CoreSnapshot, ServerProfile, TransportMode } from "@/types/mar";
+import React, { useState } from 'react';
+import { ActivityIndicator, Alert, Pressable, Text, View } from 'react-native';
+import { ConsoleSheet } from '@/components/ConsoleSheet';
+import { EmergencyButton } from '@/components/DriveControls';
+import { SettingsGroup, settingsStyles as s } from '@/components/SettingsGroup';
+import { consoleColor as c } from '@/components/consoleTheme';
+import { useOtaUpdates } from '@/hooks/useOtaUpdates';
+import type { CoreSnapshot, ServerProfile, TransportMode } from '@/types/mar';
 
 type Props = {
   profile: ServerProfile;
@@ -10,169 +13,44 @@ type Props = {
   onSetTransportMode: (mode: TransportMode) => Promise<void>;
   onLogout: () => Promise<void>;
   onClose: () => void;
+  onEstop: () => Promise<void>;
 };
 
-export function SettingsModal({
-  profile,
-  snapshot,
-  onSetTransportMode,
-  onLogout,
-  onClose,
-}: Props) {
-  const { status, checkAndApplyOta } = useOtaUpdates();
-
-  return (
-    <View style={styles.backdrop}>
-      <View style={styles.modal}>
-        <View style={styles.header}>
-          <Text style={styles.headerTitle}>Impostazioni Ground Station</Text>
-          <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
-            <X size={16} color="#A1A1AA" />
-          </TouchableOpacity>
-        </View>
-
-        <ScrollView contentContainerStyle={styles.scroll}>
-          <View style={styles.rowCards}>
-            <View style={styles.card}>
-              <Text style={styles.sectionTitle}>Trasporto Rover</Text>
-              <Text style={styles.rowText}>
-                Attivo: {snapshot.activeTransport} ({profile.label})
-              </Text>
-              <View style={styles.segRow}>
-                {(
-                  [
-                    { id: "AUTO", label: "Auto" },
-                    { id: "FORCE_LORA", label: "LoRa" },
-                    { id: "FORCE_IP", label: "IP" },
-                  ] as const
-                ).map((opt) => {
-                  const active = snapshot.transportMode === opt.id;
-                  return (
-                    <TouchableOpacity
-                      key={opt.id}
-                      style={[styles.segBtn, active && styles.segActive]}
-                      onPress={() => onSetTransportMode(opt.id)}
-                    >
-                      <Text style={[styles.segText, active && styles.segTextActive]}>
-                        {opt.label}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-              <Text style={styles.subText} numberOfLines={1}>
-                WS: {profile.gatewayWsUrl}
-              </Text>
-              <Text style={styles.subText} numberOfLines={1}>
-                REST: {profile.apiBaseUrl}
-              </Text>
-            </View>
-
-            <View style={styles.card}>
-              <Text style={styles.sectionTitle}>Aggiornamenti OTA</Text>
-              <Text style={styles.rowText}>
-                Comandi e video via Ground Station
-              </Text>
-              <Text style={styles.subText}>
-                Canale: {status.channel} · Runtime: {status.runtimeVersion}
-              </Text>
-              {status.lastError && <Text style={styles.errorText}>{status.lastError}</Text>}
-
-              <TouchableOpacity
-                style={styles.otaBtn}
-                onPress={checkAndApplyOta}
-                disabled={status.checking || status.downloading}
-              >
-                {status.checking || status.downloading ? (
-                  <ActivityIndicator color="#0B0C0E" size="small" />
-                ) : (
-                  <Text style={styles.otaBtnText}>Verifica Aggiornamenti</Text>
-                )}
-              </TouchableOpacity>
-            </View>
-          </View>
-
-          <TouchableOpacity style={styles.logoutBtn} onPress={onLogout}>
-            <Text style={styles.logoutText}>Disconnetti</Text>
-          </TouchableOpacity>
-        </ScrollView>
-      </View>
-    </View>
-  );
+const modes = [['AUTO', 'Automatico'], ['FORCE_IP', 'IP'], ['FORCE_LORA', 'LoRa']] as const;
+function TransportSettings({ snapshot, onChange }: { snapshot: CoreSnapshot; onChange: Props['onSetTransportMode'] }) {
+  return <SettingsGroup title="Trasporto rover"><View style={s.segments}>
+    {modes.map(([id, label]) => <Pressable key={id} accessibilityRole="button" accessibilityState={{ selected: snapshot.transportMode === id }}
+      style={[s.button, s.segment, snapshot.transportMode === id && s.selected]} onPress={() => void onChange(id)}>
+      <Text style={s.body}>{label}</Text></Pressable>)}
+  </View></SettingsGroup>;
+}
+function LogoutGroup({ onLogout }: { onLogout: Props['onLogout'] }) {
+  return <SettingsGroup title="Sessione"><Pressable accessibilityRole="button" style={s.button}
+    onPress={() => Alert.alert('Disconnettersi?', 'Per accedere di nuovo dovrai inserire la chiave operatore.', [
+      { text: 'Annulla', style: 'cancel' }, { text: 'Disconnetti', style: 'destructive', onPress: () => void onLogout() },
+    ])}><Text style={s.danger}>Disconnetti</Text></Pressable></SettingsGroup>;
 }
 
-const styles = StyleSheet.create({
-  backdrop: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    backgroundColor: "rgba(0, 0, 0, 0.65)",
-    justifyContent: "center",
-    alignItems: "center",
-    padding: 20,
-    zIndex: 60,
-  },
-  modal: {
-    width: "100%",
-    maxWidth: 600,
-    maxHeight: "90%",
-    backgroundColor: "#14161A",
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.09)",
-    overflow: "hidden",
-  },
-  header: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: "rgba(255, 255, 255, 0.06)",
-  },
-  headerTitle: { color: "#F4F4F5", fontSize: 13, fontWeight: "700" },
-  closeBtn: { padding: 4 },
-  scroll: { padding: 14, gap: 12 },
-  rowCards: { flexDirection: "row", gap: 12 },
-  card: {
-    flex: 1,
-    backgroundColor: "#0B0C0E",
-    borderRadius: 8,
-    padding: 12,
-    gap: 6,
-  },
-  sectionTitle: { color: "#71717A", fontSize: 11, fontWeight: "600" },
-  rowText: { color: "#F4F4F5", fontSize: 12, fontWeight: "600" },
-  subText: { color: "#71717A", fontSize: 10 },
-  segRow: {
-    flexDirection: "row",
-    backgroundColor: "#14161A",
-    borderRadius: 7,
-    padding: 2,
-    gap: 2,
-    marginVertical: 2,
-  },
-  segBtn: { flex: 1, paddingVertical: 5, borderRadius: 5, alignItems: "center" },
-  segActive: { backgroundColor: "#F4F4F5" },
-  segText: { color: "#A1A1AA", fontSize: 10, fontWeight: "600" },
-  segTextActive: { color: "#0B0C0E", fontWeight: "700" },
-  errorText: { color: "#EF4444", fontSize: 10 },
-  otaBtn: {
-    marginTop: 4,
-    backgroundColor: "#F4F4F5",
-    borderRadius: 7,
-    paddingVertical: 8,
-    alignItems: "center",
-  },
-  otaBtnText: { color: "#0B0C0E", fontSize: 11, fontWeight: "700" },
-  logoutBtn: {
-    backgroundColor: "#27272A",
-    borderRadius: 8,
-    paddingVertical: 11,
-    alignItems: "center",
-  },
-  logoutText: { color: "#EF4444", fontSize: 12, fontWeight: "700" },
-});
+export function SettingsModal(p: Props) {
+  const { status, checkAndApplyOta } = useOtaUpdates();
+  const [details, setDetails] = useState(false);
+  return <ConsoleSheet title="Impostazioni" onClose={p.onClose} emergency={<EmergencyButton onPress={p.onEstop} />}>
+    <SettingsGroup title="Ground Station">
+      <Text style={s.body}>{p.profile.label}</Text>
+      <Text style={s.caption}>Collegamento al rover: {p.snapshot.activeTransport === 'DISCONNECTED' ? 'non disponibile' : p.snapshot.activeTransport}</Text>
+      <Pressable style={s.button} accessibilityRole="button" accessibilityState={{ expanded: details }} onPress={() => setDetails(!details)}>
+        <Text style={s.action}>{details ? 'Nascondi dettagli di rete' : 'Dettagli di rete'}</Text>
+      </Pressable>
+      {details && <><Text style={s.caption}>{p.profile.apiBaseUrl}</Text><Text style={s.caption}>{p.profile.gatewayWsUrl}</Text></>}
+    </SettingsGroup>
+    <TransportSettings snapshot={p.snapshot} onChange={p.onSetTransportMode} />
+    <SettingsGroup title="Aggiornamenti app">
+      <Text style={s.caption}>{status.channel} · {status.runtimeVersion}</Text>
+      {status.lastError && <Text style={s.danger}>{status.lastError}</Text>}
+      <Pressable accessibilityRole="button" accessibilityLabel="Verifica aggiornamenti" style={s.button} onPress={checkAndApplyOta} disabled={status.checking || status.downloading}>
+        {status.checking || status.downloading ? <ActivityIndicator color={c.accent} /> : <Text style={s.action}>Verifica aggiornamenti</Text>}
+      </Pressable>
+    </SettingsGroup>
+    <LogoutGroup onLogout={p.onLogout} />
+  </ConsoleSheet>;
+}

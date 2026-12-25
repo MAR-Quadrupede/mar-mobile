@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { View, Text, StyleSheet, ActivityIndicator } from "react-native";
+import { View, StyleSheet } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import * as ScreenOrientation from "expo-screen-orientation";
@@ -8,6 +8,7 @@ import { LoginScreen } from "@/screens/LoginScreen";
 import { CockpitScreen } from "@/screens/CockpitScreen";
 import { FusionThoughtDrawer } from "@/screens/FusionThoughtScreen";
 import { SettingsModal } from "@/screens/SettingsScreen";
+import { consoleColor } from "@/components/consoleTheme";
 
 type Overlay = "none" | "fusion" | "settings";
 
@@ -19,18 +20,6 @@ export default function App() {
     ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.LANDSCAPE).catch(() => {});
   }, []);
 
-  if (core.loading && !core.connected) {
-    return (
-      <SafeAreaProvider>
-        <SafeAreaView style={styles.center}>
-          <StatusBar hidden />
-          <ActivityIndicator color="#10b981" size="large" />
-          <Text style={styles.initText}>INIZIALIZZAZIONE M.A.R. CORE…</Text>
-        </SafeAreaView>
-      </SafeAreaProvider>
-    );
-  }
-
   return (
     <SafeAreaProvider>
       <View style={styles.root}>
@@ -41,7 +30,7 @@ export default function App() {
               profile={core.profile}
               loading={core.loading}
               error={core.authError}
-              onSelectPreset={core.selectPresetProfile}
+              detected={core.detected}
               onConnect={core.connectGroundStation}
             />
           </SafeAreaView>
@@ -59,13 +48,14 @@ export default function App() {
             />
 
             {overlay === "fusion" && (
-              <FusionThoughtDrawer snapshot={core.snapshot} onClose={() => setOverlay("none")} />
+              <FusionThoughtDrawer snapshot={core.snapshot} onEstop={core.sendEstop} onClose={() => setOverlay("none")} />
             )}
 
             {overlay === "settings" && (
               <SettingsModal
                 profile={core.profile}
                 snapshot={core.snapshot}
+                onEstop={core.sendEstop}
                 onSetTransportMode={core.setTransportMode}
                 onLogout={async () => {
                   setOverlay("none");
@@ -82,7 +72,5 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: "#0B0C0E" },
-  center: { flex: 1, backgroundColor: "#0B0C0E", justifyContent: "center", alignItems: "center", gap: 12 },
-  initText: { color: "#71717A", fontSize: 12, fontWeight: "700" },
+  root: { flex: 1, backgroundColor: consoleColor.background },
 });
