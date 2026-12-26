@@ -1,6 +1,7 @@
 import React, { useRef, useState } from "react";
 import { View, PanResponder, StyleSheet } from "react-native";
 import * as Haptics from "expo-haptics";
+import { consoleColor as c } from "./consoleTheme";
 
 type Props = {
   size?: number;
@@ -8,10 +9,11 @@ type Props = {
   onVectorChange: (cmd: string, speedPercent: number) => void;
 };
 
-export function Joystick({ size = 132, disabled = false, onVectorChange }: Props) {
-  const knobSize = 50;
+export function Joystick({ size = 128, disabled = false, onVectorChange }: Props) {
+  const knobSize = Math.max(42, Math.round(size * 0.38));
   const maxDist = (size - knobSize) / 2;
   const [pos, setPos] = useState({ x: 0, y: 0 });
+  const [active, setActive] = useState(false);
   const lastCmdRef = useRef<string>("CMD:STOP");
   const lastSentAt = useRef<number>(0);
 
@@ -44,6 +46,7 @@ export function Joystick({ size = 132, disabled = false, onVectorChange }: Props
   if (disabled) armed.current = false;
   const current = useRef({ disabled, onVectorChange });
   current.current = { disabled, onVectorChange };
+
   const panResponder = useRef(
     PanResponder.create({
       onStartShouldSetPanResponder: () => !current.current.disabled,
@@ -51,6 +54,7 @@ export function Joystick({ size = 132, disabled = false, onVectorChange }: Props
       onPanResponderGrant: () => {
         if (current.current.disabled) return;
         armed.current = true;
+        setActive(true);
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
       },
       onPanResponderMove: (_, gesture) => {
@@ -66,6 +70,7 @@ export function Joystick({ size = 132, disabled = false, onVectorChange }: Props
         emitFromVector(dx, dy);
       },
       onPanResponderRelease: () => {
+        setActive(false);
         setPos({ x: 0, y: 0 });
         if (lastCmdRef.current !== "CMD:STOP") {
           lastCmdRef.current = "CMD:STOP";
@@ -73,6 +78,7 @@ export function Joystick({ size = 132, disabled = false, onVectorChange }: Props
         }
       },
       onPanResponderTerminate: () => {
+        setActive(false);
         setPos({ x: 0, y: 0 });
         lastCmdRef.current = "CMD:STOP";
         current.current.onVectorChange("CMD:STOP", 0);
@@ -88,11 +94,14 @@ export function Joystick({ size = 132, disabled = false, onVectorChange }: Props
           width: size,
           height: size,
           borderRadius: size / 2,
+          borderColor: active ? c.borderStrong : c.border,
           opacity: disabled ? 0.35 : 1,
         },
       ]}
       {...panResponder.panHandlers}
     >
+      <View style={styles.crossH} />
+      <View style={styles.crossV} />
       <View style={styles.innerRing} />
       <View
         style={[
@@ -101,6 +110,7 @@ export function Joystick({ size = 132, disabled = false, onVectorChange }: Props
             width: knobSize,
             height: knobSize,
             borderRadius: knobSize / 2,
+            backgroundColor: active ? c.white : "#E5E7EB",
             transform: [{ translateX: pos.x }, { translateY: pos.y }],
           },
         ]}
@@ -111,22 +121,32 @@ export function Joystick({ size = 132, disabled = false, onVectorChange }: Props
 
 const styles = StyleSheet.create({
   base: {
-    backgroundColor: "rgba(20, 22, 26, 0.78)",
+    backgroundColor: c.background,
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.14)",
     justifyContent: "center",
     alignItems: "center",
   },
   innerRing: {
     position: "absolute",
-    width: "55%",
-    height: "55%",
+    width: "52%",
+    height: "52%",
     borderRadius: 999,
     borderWidth: 1,
     borderColor: "rgba(255, 255, 255, 0.06)",
   },
+  crossH: {
+    position: "absolute",
+    width: "76%",
+    height: 1,
+    backgroundColor: "rgba(255, 255, 255, 0.05)",
+  },
+  crossV: {
+    position: "absolute",
+    width: 1,
+    height: "76%",
+    backgroundColor: "rgba(255, 255, 255, 0.05)",
+  },
   knob: {
-    backgroundColor: "#F4F4F5",
     shadowColor: "#000",
     shadowOpacity: 0.45,
     shadowRadius: 6,

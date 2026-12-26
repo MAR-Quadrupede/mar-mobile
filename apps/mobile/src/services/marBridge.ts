@@ -111,82 +111,170 @@ export function applyGroundStationPacket(
 
     const rover = data?.rover ?? data?.telemetry?.rover ?? data?.telemetry;
     if (rover && typeof rover === "object") {
-      if (rover.imu) {
-        if (rover.imu.roll != null) next.telemetry.rollDegrees = Number(rover.imu.roll);
-        if (rover.imu.pitch != null) next.telemetry.pitchDegrees = Number(rover.imu.pitch);
-      }
-      if (rover.lidar) {
-        if (rover.lidar.front_distance_m != null) {
-          next.telemetry.frontDistanceMeters = Number(rover.lidar.front_distance_m);
-        } else if (rover.lidar.front_distance_cm != null) {
-          next.telemetry.frontDistanceMeters = Number(rover.lidar.front_distance_cm) / 100;
+      const roverOnline = rover.source !== "NONE";
+      if (roverOnline) {
+        if (rover.imu) {
+          if (rover.imu.roll != null) next.telemetry.rollDegrees = Number(rover.imu.roll);
+          if (rover.imu.pitch != null) next.telemetry.pitchDegrees = Number(rover.imu.pitch);
         }
-      }
-      if (rover.ultrasonic?.distance_cm != null) {
-        const cm = Number(rover.ultrasonic.distance_cm);
-        next.telemetry.ultrasonicMeters = cm >= 390 || cm <= 0 ? 0 : cm / 100;
-      }
-      if (rover.battery?.voltage != null && Number(rover.battery.voltage) > 0) {
-        const v = Number(rover.battery.voltage);
-        next.telemetry.batteryVoltage = v;
-        next.telemetry.batteryPercent = voltageToPercent(v);
-      }
-      if (rover.fsm?.state) {
-        const state = String(rover.fsm.state);
-        const reason = String(rover.fsm.reason || "");
-        const prevState = next.telemetry.fsmState;
-        next.telemetry.fsmState = state;
-        next.thought.currentDecision.command = state;
-        if (reason) next.thought.currentDecision.justification = reason;
+        if (rover.lidar) {
+          if (rover.lidar.front_distance_m != null) {
+            next.telemetry.frontDistanceMeters = Number(rover.lidar.front_distance_m);
+          } else if (rover.lidar.front_distance_cm != null) {
+            next.telemetry.frontDistanceMeters = Number(rover.lidar.front_distance_cm) / 100;
+          }
+        }
+        if (rover.ultrasonic?.distance_cm != null) {
+          const cm = Number(rover.ultrasonic.distance_cm);
+          next.telemetry.ultrasonicMeters = cm >= 390 || cm <= 0 ? 0 : cm / 100;
+        }
+        if (rover.battery?.voltage != null && Number(rover.battery.voltage) > 0) {
+          const v = Number(rover.battery.voltage);
+          next.telemetry.batteryVoltage = v;
+          next.telemetry.batteryPercent = voltageToPercent(v);
+        }
+        if (rover.fsm?.state) {
+          const state = String(rover.fsm.state);
+          const reason = String(rover.fsm.reason || "");
+          const prevState = next.telemetry.fsmState;
+          next.telemetry.fsmState = state;
+          next.thought.currentDecision.command = state;
+          if (reason) next.thought.currentDecision.justification = reason;
 
-        if (state !== prevState || reason) {
-          next.thought.recentThoughts = [
-            {
-              id: `gs-${Date.now()}`,
-              timestamp: new Date().toTimeString().split(" ")[0],
-              stage: "ACTION_DECISION",
-              targetObject: state,
-              confidence: 1,
-              distanceMeters: next.telemetry.frontDistanceMeters,
-              azimuthDeg: 0,
-              reasoning: reason || `FSM: ${state}`,
-              chosenAction: state,
-            },
-            ...next.thought.recentThoughts,
-          ].slice(0, 12);
+          if (state !== prevState || reason) {
+            next.thought.recentThoughts = [
+              {
+                id: `gs-${Date.now()}`,
+                timestamp: new Date().toTimeString().split(" ")[0],
+                stage: "ACTION_DECISION",
+                targetObject: state,
+                confidence: 1,
+                distanceMeters: next.telemetry.frontDistanceMeters,
+                azimuthDeg: 0,
+                reasoning: reason || `FSM: ${state}`,
+                chosenAction: state,
+              },
+              ...next.thought.recentThoughts,
+            ].slice(0, 12);
+          }
         }
+        next.telemetry.connectivity = "online";
+        next.telemetry.updatedAt = new Date().toISOString();
       }
-      next.telemetry.connectivity = "online";
-      next.telemetry.updatedAt = new Date().toISOString();
     }
     return next;
   }
 
   if (topic === "mar/hardware/status") {
     next.hardware = { ...next.hardware, serial: data };
+    if (data?.imu_connected !== undefined || data?.imu_status) {
+      next.hardware = {
+        ...next.hardware,
+        imu: { available: Boolean(data?.imu_connected), reason: data?.imu_status },
+      };
+    }
+  } else if (topic === "mar/imu/status") {
+    next.hardware = {
+      ...next.hardware,
+      imu: { available: Boolean(data?.available), reason: data?.reason },
+    };
+  } else if (topic === "mar/lidar/status") {
+    next.hardware = { ...next.hardware, lidar: data };
+  } else if (topic === "mar/decision/health") {
+    next.hardware = { ...next.hardware, decision: data };
+  } else if (topic === "mar/safety/estop") {
+    next.telemetry.fsmState = "EMERGENCY_STOP";
+    next.thought.currentDecision.command = "CMD:STOP";
+    next.thought.currentDecision.justification = String(data?.reason || "E-STOP");
+    next.thought.currentDecision.riskLevel = "CRITICAL";
   } else if (topic === "mar/fsm/state") {
     next.telemetry.fsmState = data?.state || "IDLE";
-    next.telemetry.frontDistanceMeters = data?.lidar_front_m
-      ? Number(data.lidar_front_m)
-      : next.telemetry.frontDistanceMeters;
+    const frontM =
+      data?.lidar_front_m != null
+        ? Number(data.lidar_front_m)
+        : data?.fusion?.inputs?.lidar != null
+          ? Number(data.fusion.inputs.lidar) / 100
+          : null;
+    if (frontM != null && Number.isFinite(frontM) && frontM > 0) {
+      next.telemetry.frontDistanceMeters = frontM;
+    }
+    if (data?.point_count != null && Number(data.point_count) > 0) {
+      next.telemetry.lidarPoints = Number(data.point_count);
+    }
     next.thought.currentDecision.command = data?.active_command || "—";
     next.thought.currentDecision.justification = data?.reason || "";
     next.thought.currentDecision.riskLevel = (data?.risk_level || "LOW") as RiskLevel;
-    if (data?.fusion) next.fusion = data.fusion;
-  } else if (topic === "mar/lidar/scan") {
-    if (Array.isArray(data?.points)) {
+    if (data?.fusion) {
+      const f = data.fusion;
+      next.fusion = {
+        updatedAt: Date.now(),
+        frontRisk: Number(f.front_risk ?? 0),
+        frontLevel: (f.front_level || data?.risk_level || "LOW") as RiskLevel,
+        frontDistCm: f.front_dist_cm != null ? Number(f.front_dist_cm) : null,
+        degraded: Boolean(f.degraded),
+        sectors: f.sectors || {},
+        sensors: f.sensors || {},
+        groundHazard: Boolean(f.ground_hazard),
+        fovBlocked: Boolean(f.fov_blocked),
+        riskValue: Number(data?.risk_value ?? f.front_risk ?? 0),
+        riskLevel: (data?.risk_level || "LOW") as RiskLevel,
+        state: String(data?.state || "IDLE"),
+      };
+    }
+    next.telemetry.connectivity = "online";
+  } else if (topic === "mar/lidar/scan" || topic === "mar/lidar/alert" || topic === "mar/lidar/telemetry") {
+    if (topic === "mar/lidar/scan" && Array.isArray(data?.points)) {
       next.lidarPointsCloud = data.points.slice(0, 180);
     }
-    next.telemetry.frontDistanceMeters = Number(
-      data?.front_distance_m ?? next.telemetry.frontDistanceMeters
-    );
-    next.telemetry.lidarPoints = Number(data?.point_count ?? next.telemetry.lidarPoints);
-  } else if (topic === "mar/ultrasonic/range") {
-    if (data?.batt) {
-      next.telemetry.batteryVoltage = Number(data.batt);
-      next.telemetry.batteryPercent = voltageToPercent(Number(data.batt));
+    const front = Number(data?.front_distance_m);
+    if (Number.isFinite(front) && front > 0 && front < 90) {
+      next.telemetry.frontDistanceMeters = front;
     }
-    if (data?.us_cm) next.telemetry.ultrasonicMeters = Number(data.us_cm) / 100;
+    const pts = Number(data?.point_count ?? data?.cloud_count);
+    if (Number.isFinite(pts) && pts > 0) {
+      next.telemetry.lidarPoints = pts;
+    }
+    next.telemetry.connectivity = "online";
+  } else if (topic === "mar/vision/detections" || topic === "mar/vision/status") {
+    if (data?.fps_camera != null || data?.fps_depth != null || data?.fps_stream != null) {
+      next.visionFps = {
+        camera: data?.fps_camera != null ? Number(data.fps_camera) : undefined,
+        depth: data?.fps_depth != null ? Number(data.fps_depth) : undefined,
+        stream: data?.fps_stream != null ? Number(data.fps_stream) : undefined,
+        yolo: data?.fps_yolo != null ? Number(data.fps_yolo) : undefined,
+      };
+    }
+    const top = Array.isArray(data?.objects) ? data.objects[0] : null;
+    if (top) {
+      const label = String(top.class || top.label || "Oggetto");
+      const conf = Number(top.confidence ?? 0.8);
+      const distM =
+        top.dist_cm != null
+          ? Number(top.dist_cm) / 100
+          : top.estimated_distance_cm != null
+            ? Number(top.estimated_distance_cm) / 100
+            : 0;
+      next.thought.activeTarget = {
+        label,
+        confidence: conf,
+        distanceMeters: distM,
+        azimuthDeg: Number(top.bearing_deg ?? 0) || 0,
+      };
+    }
+  } else if (topic === "mar/ultrasonic/range" || topic === "mar/hardware/telemetry") {
+    const battV = Number(data?.batt ?? data?.batt_v ?? data?.battery_v ?? data?.voltage ?? NaN);
+    if (Number.isFinite(battV) && battV > 0) {
+      next.telemetry.batteryVoltage = battV;
+      next.telemetry.batteryPercent = voltageToPercent(battV);
+    }
+    const simulated =
+      Boolean(data?.simulated) || String(data?.source || "").toUpperCase().startsWith("SIM");
+    if (!simulated) {
+      const usCm = Number(data?.us_cm ?? data?.ultrasonic_cm ?? data?.ultrasonic ?? data?.us ?? NaN);
+      if (Number.isFinite(usCm) && usCm > 0) {
+        next.telemetry.ultrasonicMeters = usCm >= 390 ? 0 : usCm / 100;
+      }
+    }
   } else if (topic === "mar/imu/telemetry") {
     if (data?.roll != null) next.telemetry.rollDegrees = Number(data.roll);
     if (data?.pitch != null) next.telemetry.pitchDegrees = Number(data.pitch);
@@ -408,6 +496,31 @@ class MarBridgeService {
     try {
       const response = await fetch(`${this.apiBaseUrl}/api/estop`, {
         method: "POST", headers: { Authorization: authorization }, signal: controller.signal, redirect: "error",
+      });
+      if (response.ok && (await response.json()).success === true) return true;
+    } catch {} finally { clearTimeout(timeout); }
+    return queued;
+  }
+
+  async sendResume(): Promise<boolean> {
+    const authorization = this.authorization;
+    if (!authorization) return false;
+    let queued = false;
+    try {
+      if (this.fallbackSnapshot.link === "live" && this.wsFallback?.readyState === WebSocket.OPEN) {
+        this.wsFallback.send(JSON.stringify({ type: "RESUME", reason: "MOBILE_OPERATOR" }));
+        queued = true;
+      }
+    } catch {}
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 2200);
+    try {
+      const response = await fetch(`${this.apiBaseUrl}/api/command`, {
+        method: "POST",
+        headers: { Authorization: authorization, "Content-Type": "application/json" },
+        body: JSON.stringify({ cmd: "RESUME", param: "" }),
+        signal: controller.signal,
+        redirect: "error",
       });
       if (response.ok && (await response.json()).success === true) return true;
     } catch {} finally { clearTimeout(timeout); }

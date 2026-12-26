@@ -2,8 +2,14 @@ import { useEffect, useState } from "react";
 import { probeStation } from "@/services/stationDiscovery";
 import type { ActiveTransport, CoreSnapshot, ServerProfile } from "@/types/mar";
 
-export function useRoverReadiness(profile: ServerProfile, connected: boolean, snapshot: CoreSnapshot, foreground: boolean) {
+export function useRoverReadiness(
+  profile: ServerProfile,
+  connected: boolean,
+  snapshot: CoreSnapshot,
+  foreground: boolean
+) {
   const [health, setHealth] = useState<{ at: number; transport: ActiveTransport } | null>(null);
+
   useEffect(() => {
     setHealth(null);
     if (!connected || !foreground) return;
@@ -16,28 +22,51 @@ export function useRoverReadiness(profile: ServerProfile, connected: boolean, sn
       timer = setTimeout(poll, 1200);
     }
     void poll();
-    return () => { controller.abort(); clearTimeout(timer); };
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+    };
   }, [profile, connected, foreground]);
+
   const serial = snapshot.hardware?.serial;
   const stamp = serial?.timestamp;
   const [hardwareAt, setHardwareAt] = useState(0);
   useEffect(() => {
     setHardwareAt(typeof stamp === "number" ? Date.now() : 0);
   }, [stamp]);
+
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     if (!connected || !foreground) return;
     const timer = setInterval(() => setNow(Date.now()), 500);
     return () => clearInterval(timer);
   }, [connected, foreground]);
-  const blockedReason = !connected || !foreground ? "Sessione non attiva"
-    : !health || now - health.at > 4000 ? "Ground Station non raggiungibile"
-    : snapshot.link !== "live" ? "Collegamento comandi non pronto"
-    : health.transport === "LORA" ? "LoRa attiva: stato motori non verificabile"
-    : health.transport !== "IP" ? "Rover non raggiungibile dalla stazione"
-    : snapshot.telemetry.fsmState === "EMERGENCY_STOP" ? "Arresto di emergenza attivo"
-    : !hardwareAt || !stamp || now - hardwareAt > 4000 ? "Stato controller non confermato"
-    : serial?.motion_connected !== true ? "Controller motori scollegato" : null;
-  return { canControl: blockedReason === null, blockedReason, foreground,
-    activeTransport: health?.transport ?? "DISCONNECTED" };
+
+  const activeTransport: ActiveTransport = health?.transport ?? "DISCONNECTED";
+  const isEmergencyStop = snapshot.telemetry.fsmState === "EMERGENCY_STOP";
+
+  const blockedReason =
+    !connected || !foreground
+      ? "Sessione non attiva"
+      : !health || now - health.at > 4000
+        ? "Ground Station non raggiungibile"
+        : snapshot.link !== "live"
+          ? "Collegamento comandi non pronto"
+          : activeTransport === "DISCONNECTED"
+            ? "Rover non raggiungibile dalla stazione"
+            : isEmergencyStop
+              ? "Arresto di emergenza attivo"
+              : activeTransport === "IP" && (!hardwareAt || !stamp || now - hardwareAt > 4000)
+                ? "Stato controller non confermato"
+                : activeTransport === "IP" && serial?.motion_connected !== true
+                  ? "Controller motori scollegato"
+                  : null;
+
+  return {
+    canControl: blockedReason === null,
+    blockedReason,
+    isEmergencyStop,
+    foreground,
+    activeTransport,
+  };
 }

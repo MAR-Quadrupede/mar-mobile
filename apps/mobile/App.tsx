@@ -4,21 +4,31 @@ import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import * as ScreenOrientation from "expo-screen-orientation";
 import { useMarCore } from "@/hooks/useMarCore";
+import { formatOtaDate, useOtaUpdates } from "@/hooks/useOtaUpdates";
 import { LoginScreen } from "@/screens/LoginScreen";
 import { CockpitScreen } from "@/screens/CockpitScreen";
 import { FusionThoughtDrawer } from "@/screens/FusionThoughtScreen";
 import { SettingsModal } from "@/screens/SettingsScreen";
+import { OtaUpdatesScreen } from "@/screens/OtaUpdatesScreen";
+import { ConsoleSheet } from "@/components/ConsoleSheet";
 import { consoleColor } from "@/components/consoleTheme";
 
-type Overlay = "none" | "fusion" | "settings";
+type Overlay = "none" | "fusion" | "settings" | "ota";
 
 export default function App() {
   const core = useMarCore();
+  const ota = useOtaUpdates();
   const [overlay, setOverlay] = useState<Overlay>("none");
 
   useEffect(() => {
     ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.LANDSCAPE).catch(() => {});
   }, []);
+
+  const otaSummary = ota.status.createdAt
+    ? formatOtaDate(ota.status.createdAt)
+    : ota.status.isDev
+      ? "Sviluppo"
+      : "Integrata";
 
   return (
     <SafeAreaProvider>
@@ -31,8 +41,22 @@ export default function App() {
               loading={core.loading}
               error={core.authError}
               detected={core.detected}
+              otaSummary={otaSummary}
               onConnect={core.connectGroundStation}
+              onOpenOta={() => setOverlay("ota")}
             />
+            {overlay === "ota" && (
+              <ConsoleSheet
+                title="Aggiornamenti OTA"
+                onClose={() => setOverlay("none")}
+                emergency={null}
+              >
+                <OtaUpdatesScreen
+                  status={ota.status}
+                  onCheckAndApply={ota.checkAndApplyOta}
+                />
+              </ConsoleSheet>
+            )}
           </SafeAreaView>
         ) : (
           <View style={styles.root}>
@@ -41,14 +65,21 @@ export default function App() {
               foreground={core.foreground}
               blockedReason={core.blockedReason}
               commandAlert={core.commandAlert}
+              isEmergencyStop={core.isEmergencyStop}
+              emergency={core.emergency}
               onSendCommand={core.sendCommand}
               onEstop={core.sendEstop}
+              onResume={core.sendResume}
               onOpenFusion={() => setOverlay("fusion")}
               onOpenSettings={() => setOverlay("settings")}
             />
 
             {overlay === "fusion" && (
-              <FusionThoughtDrawer snapshot={core.snapshot} onEstop={core.sendEstop} onClose={() => setOverlay("none")} />
+              <FusionThoughtDrawer
+                snapshot={core.snapshot}
+                onEstop={core.sendEstop}
+                onClose={() => setOverlay("none")}
+              />
             )}
 
             {overlay === "settings" && (

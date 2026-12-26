@@ -2,6 +2,7 @@ import React from "react";
 import { View, Text, StyleSheet } from "react-native";
 import Svg, { Circle, Line, Path, G, Polygon } from "react-native-svg";
 import { SECTOR_ORDER, riskColor, type FusionState } from "@/types/mar";
+import { consoleColor as c } from "./consoleTheme";
 
 type Props = {
   points: [number, number][];
@@ -49,7 +50,7 @@ export function LidarRadar({ points, frontDistanceM, fusion, size = 104 }: Props
     <View style={[styles.wrap, { width: size + 8 }]}>
       <Svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
         <G>
-          <Circle cx={cx} cy={cy} r={maxR} fill="rgba(14, 16, 20, 0.8)" />
+          <Circle cx={cx} cy={cy} r={maxR} fill={c.background} />
           {SECTOR_ORDER.map((name, idx) => sectorWedge(idx, fusion?.sectors?.[name]?.level))}
 
           {[0.35, 0.7, 1].map((f) => (
@@ -71,7 +72,7 @@ export function LidarRadar({ points, frontDistanceM, fusion, size = 104 }: Props
             const px = cx + (xM / maxMeters) * maxR;
             const py = cy - (yM / maxMeters) * maxR;
             if (Math.hypot(px - cx, py - cy) > maxR) return null;
-            return <Circle key={idx} cx={px} cy={py} r={1.4} fill="#E4E4E7" />;
+            return <Circle key={idx} cx={px} cy={py} r={1.4} fill={c.label} />;
           })}
 
           <Polygon
@@ -93,15 +94,15 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     borderRadius: 999,
     padding: 4,
-    backgroundColor: "rgba(20, 22, 26, 0.8)",
+    backgroundColor: c.background,
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.12)",
+    borderColor: c.border,
   },
   distText: {
     position: "absolute",
     bottom: 6,
-    color: "#A1A1AA",
-    fontSize: 9,
+    color: c.secondary,
+    fontSize: 10,
     fontWeight: "700",
     fontVariant: ["tabular-nums"],
   },

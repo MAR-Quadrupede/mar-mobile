@@ -1,41 +1,173 @@
 import React, { useEffect, useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
-import { VideoOff } from 'lucide-react-native';
+import { Radio, RefreshCw, VideoOff } from 'lucide-react-native';
 import { marBridge } from '@/services/marBridge';
-import { consoleColor as c } from './consoleTheme';
+import type { ActiveTransport } from '@/types/mar';
+import { consoleColor as c, consoleRadius as r } from './consoleTheme';
 
 type Side = 'left' | 'right';
-export function CameraPanel({ foreground }: { foreground: boolean }) {
+
+export function CameraPanel({
+  foreground,
+  activeTransport,
+}: {
+  foreground: boolean;
+  activeTransport: ActiveTransport;
+}) {
   const [side, setSide] = useState<Side>('left');
+  const [nonce, setNonce] = useState(0);
   const [sample, setSample] = useState<{ side: Side; uri: string | null }>();
-  const frame = foreground && sample?.side === side ? sample.uri : undefined;
+  const loraStandby = activeTransport === 'LORA';
+  const frame = foreground && !loraStandby && sample?.side === side ? sample.uri : undefined;
+
   useEffect(() => {
     setSample(undefined);
-    if (foreground) return marBridge.watchStationCamera(side, uri => setSample({ side, uri }));
-  }, [side, foreground]);
-  return <View style={styles.panel}>
-    <View style={styles.header}><Text accessibilityRole="header" style={styles.title}>Camera</Text>
-      {(['left', 'right'] as const).map(s => <Pressable key={s} onPress={() => setSide(s)}
-        accessibilityRole="button" accessibilityLabel={s === 'left' ? 'Camera sinistra' : 'Camera destra'}
-        accessibilityState={{ selected: s === side }} style={[styles.tab, s === side && styles.selected]}>
-        <Text style={styles.title}>{s === 'left' ? 'SX' : 'DX'}</Text>
-      </Pressable>)}
+    if (foreground && !loraStandby) {
+      return marBridge.watchStationCamera(side, (uri) => setSample({ side, uri }));
+    }
+  }, [side, foreground, loraStandby, nonce]);
+
+  return (
+    <View style={styles.panel}>
+      <View style={styles.feed}>
+        {loraStandby ? (
+          <View style={styles.emptyState}>
+            <Radio size={26} color={c.warning} />
+            <Text style={styles.emptyTitle}>Video in standby su LoRa</Text>
+            <Text style={styles.emptyCaption}>
+              Il link radio trasporta telemetria e comandi a bassa banda.
+            </Text>
+          </View>
+        ) : frame ? (
+          <Image
+            accessibilityLabel="Camera rover"
+            source={{ uri: frame }}
+            style={StyleSheet.absoluteFill}
+            resizeMode="contain"
+          />
+        ) : (
+          <View style={styles.emptyState}>
+            <VideoOff size={24} color={c.secondary} />
+            <Text style={styles.emptyTitle}>
+              {frame === null ? 'Camera non raggiungibile' : 'Connessione camera…'}
+            </Text>
+            <Text style={styles.emptyCaption}>Stream stereo via Ground Station</Text>
+          </View>
+        )}
+
+        <View style={styles.overlayBar}>
+          <View style={styles.segmented}>
+            {(['left', 'right'] as const).map((s) => (
+              <Pressable
+                key={s}
+                onPress={() => setSide(s)}
+                accessibilityRole="button"
+                accessibilityLabel={s === 'left' ? 'Camera sinistra' : 'Camera destra'}
+                accessibilityState={{ selected: s === side }}
+                style={[styles.tab, s === side && styles.selected]}
+              >
+                <Text style={[styles.tabText, s === side && styles.selectedText]}>
+                  {s === 'left' ? 'SX' : 'DX'}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+
+          {!loraStandby && (
+            <Pressable
+              onPress={() => setNonce((n) => n + 1)}
+              accessibilityRole="button"
+              accessibilityLabel="Ricarica camera"
+              style={({ pressed }) => [styles.refreshBtn, pressed && { opacity: 0.75 }]}
+            >
+              <RefreshCw size={14} color={c.label} />
+            </Pressable>
+          )}
+        </View>
+      </View>
     </View>
-    <View style={styles.feed}>{frame ? <Image accessibilityLabel="Camera rover" source={{ uri: frame }}
-      style={StyleSheet.absoluteFill} resizeMode="contain" /> : <>
-      <VideoOff size={24} color="#91A9C0" />
-      <Text style={styles.title}>{frame === null ? 'Camera non raggiungibile' : 'Connessione camera…'}</Text>
-      <Text style={styles.caption}>Video via Ground Station</Text>
-    </>}</View>
-  </View>;
+  );
 }
 
 const styles = StyleSheet.create({
-  panel: { flex: 1, minWidth: 0, borderRadius: 16, overflow: 'hidden', backgroundColor: c.surface },
-  header: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 5, paddingHorizontal: 8, paddingVertical: 4 },
-  title: { color: c.label, fontSize: 14, fontWeight: '600', textAlign: 'center' },
-  tab: { paddingHorizontal: 10, minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 10 },
-  selected: { backgroundColor: c.selected },
-  feed: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 5, paddingHorizontal: 8, backgroundColor: c.camera },
-  caption: { color: c.secondary, fontSize: 12, textAlign: 'center' },
+  panel: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 160,
+    borderRadius: r.md,
+    overflow: 'hidden',
+    backgroundColor: c.camera,
+    borderWidth: 1,
+    borderColor: c.border,
+  },
+  feed: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: c.camera,
+  },
+  emptyState: {
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 20,
+  },
+  emptyTitle: {
+    color: c.label,
+    fontSize: 14,
+    fontWeight: '600',
+    textAlign: 'center',
+  },
+  emptyCaption: {
+    color: c.secondary,
+    fontSize: 12,
+    textAlign: 'center',
+  },
+  overlayBar: {
+    position: 'absolute',
+    top: 8,
+    left: 8,
+    right: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    pointerEvents: 'box-none',
+  },
+  segmented: {
+    flexDirection: 'row',
+    backgroundColor: 'rgba(17, 18, 20, 0.82)',
+    borderRadius: r.sm,
+    borderWidth: 1,
+    borderColor: c.border,
+    padding: 2,
+    gap: 2,
+  },
+  tab: {
+    minWidth: 42,
+    minHeight: 34,
+    paddingHorizontal: 10,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  selected: {
+    backgroundColor: c.selected,
+  },
+  tabText: {
+    color: c.secondary,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  selectedText: {
+    color: c.white,
+  },
+  refreshBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: r.sm,
+    backgroundColor: 'rgba(17, 18, 20, 0.82)',
+    borderWidth: 1,
+    borderColor: c.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
 });
