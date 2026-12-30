@@ -14,6 +14,7 @@ type Props = {
   error: string | null;
   otaSummary: string;
   onConnect: (profile?: ServerProfile, key?: string) => Promise<void>;
+  onEnterDemo?: () => void;
   onOpenOta: () => void;
 };
 
@@ -168,6 +169,17 @@ export function LoginScreen(p: Props) {
             onChange={setManual}
             disabled={p.loading}
           />
+        )}
+
+        {p.onEnterDemo && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Avvia modalità demo simulata"
+            onPress={p.onEnterDemo}
+            style={s.secondary}
+          >
+            <Text style={s.secondaryText}>Modalità Demo (Simulazione)</Text>
+          </Pressable>
         )}
 
         <Pressable

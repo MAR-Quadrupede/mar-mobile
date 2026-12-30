@@ -14,6 +14,7 @@ type Props = {
   commandAlert: string | null;
   isEmergencyStop: boolean;
   emergency: boolean;
+  demoMode?: boolean;
   onSendCommand: (cmd: string, speed?: number) => Promise<void>;
   onEstop: () => Promise<void>;
   onResume: () => Promise<void>;
@@ -60,6 +61,7 @@ export function CockpitScreen(p: Props) {
       <CameraPanel
         foreground={p.foreground}
         activeTransport={p.snapshot.activeTransport}
+        demoMode={p.demoMode}
       />
       <View style={styles.bottomRow}>
         <View style={styles.halfCol}>
@@ -86,6 +88,7 @@ export function CockpitScreen(p: Props) {
       <CameraPanel
         foreground={p.foreground}
         activeTransport={p.snapshot.activeTransport}
+        demoMode={p.demoMode}
       />
       <View style={styles.sideRail}>
         <DriveControls

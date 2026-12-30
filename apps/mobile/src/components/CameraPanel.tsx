@@ -10,22 +10,24 @@ type Side = 'left' | 'right';
 export function CameraPanel({
   foreground,
   activeTransport,
+  demoMode = false,
 }: {
   foreground: boolean;
   activeTransport: ActiveTransport;
+  demoMode?: boolean;
 }) {
   const [side, setSide] = useState<Side>('left');
   const [nonce, setNonce] = useState(0);
   const [sample, setSample] = useState<{ side: Side; uri: string | null }>();
   const loraStandby = activeTransport === 'LORA';
-  const frame = foreground && !loraStandby && sample?.side === side ? sample.uri : undefined;
+  const frame = foreground && !loraStandby && !demoMode && sample?.side === side ? sample.uri : undefined;
 
   useEffect(() => {
     setSample(undefined);
-    if (foreground && !loraStandby) {
+    if (foreground && !loraStandby && !demoMode) {
       return marBridge.watchStationCamera(side, (uri) => setSample({ side, uri }));
     }
-  }, [side, foreground, loraStandby, nonce]);
+  }, [side, foreground, loraStandby, demoMode, nonce]);
 
   return (
     <View style={styles.panel}>
@@ -36,6 +38,16 @@ export function CameraPanel({
             <Text style={styles.emptyTitle}>Video in standby su LoRa</Text>
             <Text style={styles.emptyCaption}>
               Il link radio trasporta telemetria e comandi a bassa banda.
+            </Text>
+          </View>
+        ) : demoMode ? (
+          <View style={styles.emptyState}>
+            <Radio size={24} color={c.accent} />
+            <Text style={styles.emptyTitle}>
+              Simulazione Stereo ({side === 'left' ? 'SX' : 'DX'})
+            </Text>
+            <Text style={styles.emptyCaption}>
+              Modalità Demo attiva · Telemetria simulata senza rover fisico
             </Text>
           </View>
         ) : frame ? (

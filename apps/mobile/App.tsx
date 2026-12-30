@@ -43,6 +43,7 @@ export default function App() {
               detected={core.detected}
               otaSummary={otaSummary}
               onConnect={core.connectGroundStation}
+              onEnterDemo={core.enterDemoMode}
               onOpenOta={() => setOverlay("ota")}
             />
             {overlay === "ota" && (
@@ -67,6 +68,7 @@ export default function App() {
               commandAlert={core.commandAlert}
               isEmergencyStop={core.isEmergencyStop}
               emergency={core.emergency}
+              demoMode={core.demoMode}
               onSendCommand={core.sendCommand}
               onEstop={core.sendEstop}
               onResume={core.sendResume}
